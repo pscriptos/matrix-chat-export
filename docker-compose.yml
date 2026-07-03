@@ -1,0 +1,26 @@
+services:
+  matrix-chat-export:
+    build: .
+    container_name: matrix-chat-export
+    restart: unless-stopped
+    ports:
+      - "8092:8080"
+    volumes:
+      - ./data/exports:/app/exports
+      - ./data/store:/app/store
+    environment:
+      - TZ=Europe/Berlin
+      - LOG_LEVEL=INFO
+    networks:
+      matrixexport_net:
+        ipv4_address: 172.27.83.10
+
+networks:
+  matrixexport_net:
+    name: matrixexport.dockernetwork.local
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.27.83.0/24
+          gateway: 172.27.83.1
+          ip_range: 172.27.83.128/25

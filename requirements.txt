@@ -1,0 +1,7 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+matrix-nio[e2e]==0.25.2
+python-multipart==0.0.20
+aiofiles==24.1.0
+jinja2==3.1.5
+aiohttp==3.11.11
