@@ -21,6 +21,11 @@
 </h6>
 <br><br>
 
+![Übersicht mit gesicherten Chats, neuen Nachrichten und freiem Speicher](docs/screenshots/uebersicht.png)
+
+<p align="center"><sub>Alle Screenshots zeigen erfundene Testdaten.</sub></p>
+
+**Inhalt:** [Funktionen](#funktionen) · [Installation](#installation) · [Erste Schritte](#erste-schritte) · [Chats ansehen](#chats-ansehen-und-durchsuchen) · [Automatische Exporte](#automatische-exporte) · [Update von Version 1](#update-von-version-1) · [Häufige Fragen](#häufige-fragen)
 
 ## Funktionen
 
@@ -49,10 +54,17 @@
 git clone https://git.techniverse.net/scriptos/matrix-chat-export.git
 cd matrix-chat-export
 echo "APP_PASSWORD=ein-langes-passwort" > .env
-docker compose up -d
+docker compose up -d --build
 ```
 
-Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar.
+Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar. Port und Netzwerk passt du bei Bedarf in der `docker-compose.yml` an.
+
+**Aktualisieren:** vorher den Ordner `data` sichern, dann
+
+```bash
+git pull
+docker compose up -d --build
+```
 
 ## Konfiguration
 
@@ -67,22 +79,60 @@ Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar.
 
 | Pfad (Container) | Beschreibung |
 |-------------------|-------------|
-| `/app/exports` | Gespeicherte Chat-Exports |
-| `/app/store` | Session-Daten und importierte Schlüssel |
+| `/app/exports` | Gespeicherte Chat-Exporte |
+| `/app/store` | Matrix-Sitzung, Schlüssel und Einstellungen |
 
-## Verwendung
+## Erste Schritte
 
-1. Anwendung im Browser öffnen und mit `APP_PASSWORD` anmelden
-2. Mit dem Matrix-Homeserver verbinden (im Browser, per Passwort oder Token)
-3. Für verschlüsselte Räume: unter „Konto“ den Wiederherstellungsschlüssel eingeben
-4. Räume laden und die gewünschten Chats sichern
-5. Export als HTML ansehen oder als ZIP herunterladen
-6. Später genügt „Alle aktualisieren“
+### 1. Anmelden und mit Matrix verbinden
 
-> **Hinweis:** Es wird kein Admin-Token benötigt. Ein normaler Benutzer-Access-Token ist ausreichend.
-> Die Anwendung greift ausschließlich auf Räume zu, in denen der Benutzer Mitglied ist.
+Öffne die App im Browser und melde dich mit `APP_PASSWORD` an. Verbinde sie danach mit deinem Matrix-Server. Am besten nimmst du **„Im Browser anmelden“**, dann bekommt die App eine eigene Sitzung. Benutzername und Passwort oder ein Access Token gehen auch.
+
+Ein Admin-Zugang ist nicht nötig. Die App sieht nur Räume, in denen du selbst Mitglied bist.
+
+### 2. Schlüssel für verschlüsselte Chats holen
+
+![Konto mit Matrix-Anmeldung und Wiederherstellungsschlüssel](docs/screenshots/konto.png)
+
+Gib unter **„Konto“** deinen Wiederherstellungsschlüssel ein. Er beginnt mit `Es`, dein Matrix-Client hat ihn beim Einrichten der Schlüsselsicherung angezeigt. Damit liest die App die Nachrichtenschlüssel aus dem Backup auf deinem Matrix-Server.
+
+Kein Backup? Dann exportiere in Element die Raumschlüssel als Datei und lies sie über „Schlüsseldatei aus Element einlesen“ ein. Die Passphrase dazu legst du beim Export in Element selbst fest, sie ist nicht der Wiederherstellungsschlüssel.
+
+### 3. Chats sichern
+
+![Liste der Räume, die noch nicht gesichert sind](docs/screenshots/raeume.png)
+
+Unter **„Räume“** findest du alles, was noch nicht gesichert ist. Ein Klick auf „Sichern“ startet den Export. Der erste Lauf kann bei großen Chats dauern, danach kommen nur noch neue Nachrichten dazu.
+
+### 4. Auf dem Laufenden bleiben
+
+![Gesicherte Chats mit Verlauf pro Monat](docs/screenshots/chats.png)
+
+**„Chats“** zeigt pro Monat, was gesichert ist (blau), was neu ist (gelb) und wo der Server die meisten Medien schon gelöscht hat (grau). „Alle aktualisieren“ holt alles Neue in einem Rutsch.
+
+Löscht dein Server alte Medien, trag die Frist unter **„Einstellungen“** ein. Dann warnt dich die Übersicht rechtzeitig.
+
+## Chats ansehen und durchsuchen
+
+![Chatansicht mit Bild und Sprachnachricht](docs/screenshots/chatansicht.png)
+
+Die Chatansicht beginnt bei den neuesten Nachrichten und lädt beim Scrollen nach. Die Suche durchsucht immer den ganzen Chat, auch Bildtexte und Dateinamen:
+
+![Suche mit Trefferliste](docs/screenshots/suche.png)
+
+Ein Klick auf ein Bild oder Video öffnet die Großansicht. Mit den Pfeiltasten oder durch Wischen blätterst du weiter:
+
+![Großansicht eines Bildes](docs/screenshots/grossansicht.png)
+
+Das alles funktioniert auch ohne die App: ZIP herunterladen, entpacken und `chat.html` öffnen.
+
+Auf dem Handy wandert die Navigation nach unten, helles und dunkles Design gibt es überall:
+
+<img src="docs/screenshots/handy.png" alt="Übersicht auf dem Handy im dunklen Design" width="280" />
 
 ## Automatische Exporte
+
+![Automatik mit Rhythmus, Uhrzeit und Kommandozeile](docs/screenshots/automatik.png)
 
 Unter „Automatik“ einschalten, Rhythmus und Uhrzeit wählen, fertig. Die Zeit richtet sich nach `TZ`. War die App zum geplanten Zeitpunkt aus, holt sie den Export beim nächsten Start nach. Gab es Probleme, steht das auf der Übersicht.
 
@@ -118,6 +168,28 @@ Beispiel für Cron, am ersten Tag jedes Monats um 03:15 Uhr. Mit `--quiet` gibt 
 | `0` | Alles vollständig gesichert |
 | `1` | Mindestens ein Chat braucht Aufmerksamkeit, zum Beispiel unvollständig oder neue Nachrichten nicht lesbar |
 | `2` | Nichts gestartet, zum Beispiel weil die Matrix-Anmeldung abgelaufen ist |
+
+## Update von Version 1
+
+1. **Sichere zuerst den Ordner `data`.** Er kann Nachrichten und Medien enthalten, die es auf dem Server nicht mehr gibt.
+2. **Lege `APP_PASSWORD` in einer `.env` fest.** Die Weboberfläche ist jetzt immer mit einem Passwort geschützt.
+3. Baue den Container neu: `git pull && docker compose up -d --build`
+
+Vorhandene Exporte bleiben erhalten und werden beim nächsten Export fortgesetzt. Alte Sitzungen und Schlüssel übernimmt die App, falls die Anmeldung abgelaufen ist, meldest du dich unter „Konto“ neu an.
+
+## Häufige Fragen
+
+**Einige Nachrichten werden als „nicht lesbar“ angezeigt.**
+Dafür fehlt der Schlüssel. Gib unter „Konto“ den Wiederherstellungsschlüssel ein und aktualisiere den Chat. Was in deinem Schlüssel-Backup nicht enthalten ist, kann die App nicht entschlüsseln.
+
+**Alte Bilder fehlen.**
+Viele Server löschen Medien nach einer Frist. Was vor dem ersten Export gelöscht wurde, lässt sich nicht mehr holen. Alles, was einmal gesichert ist, bleibt.
+
+**Die Matrix-Anmeldung ist abgelaufen.**
+Das passiert vor allem mit eingefügten Access Tokens. Melde dich unter „Konto“ mit „Im Browser anmelden“ neu an, deine Exporte bleiben unverändert.
+
+**Kann ich einen Export löschen und neu anlegen?**
+Ja, aber neu geladen wird nur, was noch auf dem Server liegt. Lade dir vorher das ZIP herunter.
 
 ## Sicherheit
 
