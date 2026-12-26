@@ -144,7 +144,8 @@ a.item:focus-visible { outline-offset: -2px; }
 .segmented button { border: 0; background: none; color: var(--dim); font: inherit; font-weight: 550; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
 .segmented button[aria-pressed=true] { background: light-dark(#fff, #313850); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
 
-.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+.settings > .stack > .card { flex: 1; }
 .settings .card, .settings form { display: flex; flex-direction: column; gap: 12px; }
 .settings .wide { grid-column: 1 / -1; }
 .settings h3 { font-size: .95rem; display: flex; align-items: center; gap: 8px; }
