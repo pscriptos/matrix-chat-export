@@ -132,3 +132,22 @@ async def test_progress_of_unknown_room(user):
 async def test_bad_input_is_no_server_error(user, body):
     for path in ("/api/connect", "/api/export", "/api/login", "/api/sso/start"):
         assert (await user.post(path, content=body)).status_code < 500
+
+
+async def test_key_import_over_http(user, matrix, key_export, tmp_path):
+    await user.post("/api/connect", json={"method": "token", "homeserver": matrix.url, "token": "tok"})
+    content = key_export[1].read_bytes()
+
+    async def upload(files, **data):
+        return await user.post("/api/import-keys", files=files, data=data)
+
+    keys = {"file": ("element-keys.txt", content, "text/plain")}
+    for r in (await upload(keys, passphrase=""), await upload(keys)):
+        assert r.status_code == 400 and "Passphrase" in r.json()["detail"]
+    r = await upload(keys, passphrase="falsch")
+    assert r.status_code == 400 and "Passphrase" in r.json()["detail"]
+    r = await upload({"other": ("x", b"x")}, passphrase="passwort")
+    assert r.status_code == 400 and isinstance(r.json()["detail"], str)
+    r = await upload(keys, passphrase="passwort")
+    assert r.status_code == 200 and r.json()["imported"] == 1
+    assert list((tmp_path / "store").glob("imported_keys*")) == []

@@ -397,6 +397,11 @@ async function doImportKeys() {
     setStatus("keys-status", "error", "Bitte Schlüsseldatei auswählen");
     return;
   }
+  if (!passphrase) {
+    setStatus("keys-status", "error", "Bitte die Passphrase eingeben, die du beim Schlüsselexport in Element vergeben hast");
+    document.getElementById("key-passphrase").focus();
+    return;
+  }
 
   btn.disabled = true;
   btn.textContent = "Importiere …";

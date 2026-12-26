@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 
 from app.auth import COOKIE, LIFETIME, Auth, AuthMiddleware
@@ -80,6 +81,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Matrix Chat Export", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(AuthMiddleware, auth=auth, public_url=settings.public_url)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request, _e):
+        return JSONResponse({"detail": "Die Anfrage ist unvollständig"}, 400)
 
     @app.exception_handler(MatrixError)
     async def matrix_error(_request, e: MatrixError):
@@ -184,7 +189,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True}
 
     @app.post("/api/import-keys")
-    async def import_keys(file: UploadFile = File(...), passphrase: str = Form(...)):
+    async def import_keys(file: UploadFile = File(...), passphrase: str = Form("")):
+        if not passphrase:
+            raise HTTPException(400, "Bitte die Passphrase eingeben, die du beim Schlüsselexport in Element vergeben hast")
         not_while_exporting()
         if (file.size or 0) > MAX_KEY_FILE:
             raise HTTPException(413, "Die Datei ist zu groß")
