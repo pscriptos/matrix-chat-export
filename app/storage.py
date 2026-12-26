@@ -126,23 +126,24 @@ class Storage:
 
     # --- listing and download ---
 
-    def list_exports(self) -> list[dict]:
-        exports = []
-        for d in sorted(self.root.iterdir()):
-            if not d.is_dir() or not (d / "chat.html").exists():
-                continue
-            state = self.load_state(d)
-            exports.append({
-                "dir_name": d.name,
-                "room_id": state.get("room_id", d.name),
-                "room_name": state.get("room_name", d.name),
-                "last_export": state.get("last_export"),
-                "total_events": state.get("total_events", 0),
-                "total_media": state.get("total_media", 0),
-                "complete": state.get("history_complete"),
-                "size": sum(p.stat().st_size for p in d.rglob("*") if p.is_file()),
-            })
-        return exports
+    def names(self) -> list[str]:
+        return [d.name for d in sorted(self.root.iterdir()) if (d / "chat.html").is_file()]
+
+    @staticmethod
+    def size(room_dir: Path) -> int:
+        return sum(p.stat().st_size for p in room_dir.rglob("*") if p.is_file())
+
+    def describe(self, name: str) -> dict:
+        state = self.load_state(self.room_dir(name))
+        return {
+            "dir_name": name,
+            "room_id": str(state.get("room_id") or name),
+            "room_name": str(state.get("room_name") or name),
+            "last_export": state.get("last_export"),
+            "total_events": state.get("total_events", 0),
+            "total_media": state.get("total_media", 0),
+            "complete": state.get("history_complete"),
+        }
 
     def zip_stream(self, name: str) -> Iterator[bytes]:
         path = self.room_dir(name)

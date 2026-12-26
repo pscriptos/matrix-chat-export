@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import pytest
 
@@ -23,7 +25,23 @@ async def user(web):
     return web
 
 
+async def finished(client):
+    for _ in range(200):
+        jobs = (await client.get("/api/jobs")).json()
+        if all(j["state"] not in ("waiting", "running") for j in jobs):
+            return jobs
+        await asyncio.sleep(0.02)
+    raise AssertionError(jobs)
+
+
+async def connect(client, matrix):
+    r = await client.post("/api/connect", json={"method": "token", "homeserver": matrix.url, "token": "tok"})
+    assert r.status_code == 200
+
+
 @pytest.mark.parametrize("method,path", [
+    ("GET", "/api/jobs"), ("GET", "/api/news"), ("GET", "/api/preferences"), ("POST", "/api/preferences"),
+    ("POST", "/api/export/cancel"), ("POST", "/api/forget-backup"),
     ("GET", "/api/session"), ("GET", "/api/rooms/stream"), ("GET", "/api/exports"),
     ("POST", "/api/export"), ("POST", "/api/connect"), ("POST", "/api/import-keys"), ("POST", "/api/restore-backup"),
     ("DELETE", "/api/exports/x"), ("GET", "/api/exports/x/zip"), ("GET", "/exports/x/chat.html"),
@@ -92,9 +110,9 @@ async def test_full_run_over_http(user, matrix):
     matrix.rooms[ROOM] = [text_event(1), image_event(2, "bild1")]
     r = await user.post("/api/connect", json={"method": "token", "homeserver": matrix.url, "token": "tok"})
     assert r.status_code == 200 and r.json()["status"] == "connected"
-    assert (await user.post("/api/export", json={"room_id": ROOM})).status_code == 200
-    r = await user.get(f"/api/export/progress/{ROOM}")
-    assert '"done"' in r.text and "stream_end" in r.text
+    assert (await user.post("/api/export", json={"room_ids": [ROOM]})).json() == {"started": [ROOM]}
+    [job] = await finished(user)
+    assert job["state"] == "done" and job["new"] == 2 and job["room_name"] == "Testraum"
 
     page = await user.get("/exports/raum_example_org/chat.html")
     csp = page.headers["content-security-policy"]
@@ -124,13 +142,10 @@ async def test_expired_session_is_reported(user, matrix):
     assert (await user.get("/api/session")).json()["status"] == "expired"
 
 
-async def test_progress_of_unknown_room(user):
-    assert (await user.get("/api/export/progress/!x:y")).status_code == 404
-
-
 @pytest.mark.parametrize("body", [b"kein json", b"[]", b"{}", b'{"homeserver": 5}'])
 async def test_bad_input_is_no_server_error(user, body):
-    for path in ("/api/connect", "/api/restore-backup", "/api/export", "/api/login", "/api/sso/start"):
+    for path in ("/api/connect", "/api/restore-backup", "/api/export", "/api/login", "/api/sso/start",
+                 "/api/preferences", "/api/export/cancel"):
         assert (await user.post(path, content=body)).status_code < 500
 
 
@@ -151,3 +166,84 @@ async def test_key_import_over_http(user, matrix, key_export, tmp_path):
     r = await upload(keys, passphrase="passwort")
     assert r.status_code == 200 and r.json()["imported"] == 1
     assert list((tmp_path / "store").glob("imported_keys*")) == []
+
+
+async def test_queue_shows_every_chat_and_can_be_cancelled(user, matrix):
+    await connect(user, matrix)
+    other = "!zwei:example.org"
+    matrix.rooms[ROOM] = [text_event(n) for n in range(300)]
+    matrix.rooms[other] = [text_event(1)]
+    await user.post("/api/export", json={"room_ids": [ROOM, other, ROOM]})
+    jobs = {j["room_id"]: j for j in (await user.get("/api/jobs")).json()}
+    assert set(jobs) == {ROOM, other} and jobs[other]["state"] == "waiting"
+    assert (await user.post("/api/export", json={"room_ids": [other]})).json() == {"started": []}
+    assert (await user.post("/api/disconnect")).status_code == 409
+    await user.post("/api/export/cancel", json={"room_id": ROOM})
+    jobs = {j["room_id"]: j["state"] for j in await finished(user)}
+    assert jobs == {ROOM: "cancelled", other: "done"}
+    assert [e["room_id"] for e in (await user.get("/api/exports")).json()] == [other]
+
+
+@pytest.mark.parametrize("body", [{}, {"room_ids": []}, {"room_ids": "!a:b"}, {"room_ids": ["raum_ordner"]}])
+async def test_export_needs_room_ids(user, matrix, body):
+    await connect(user, matrix)
+    assert (await user.post("/api/export", json=body)).status_code == 400
+
+
+async def test_overview_and_news(user, matrix):
+    await connect(user, matrix)
+    matrix.media["da"] = b"png"
+    matrix.rooms[ROOM] = [text_event(1), image_event(2, "da"), image_event(3, "weg")]
+    await user.post("/api/export", json={"room_ids": [ROOM]})
+    await finished(user)
+    [chat] = (await user.get("/api/exports")).json()
+    assert chat["months"] == {"2023-11": [3, 1, 1]} and chat["messages"] == 3 and chat["missing_media"] == 1
+    assert (await user.get("/api/news")).json() == {ROOM: {"new": 0, "more": False}}
+
+    reaction = text_event(4) | {"type": "m.reaction"}
+    matrix.rooms[ROOM] += [reaction, text_event(5), text_event(6)]
+    assert (await user.get("/api/news")).json() == {ROOM: {"new": 2, "more": False}}
+    matrix.rooms[ROOM] += [text_event(n) for n in range(10, 30)]
+    assert (await user.get("/api/news")).json()[ROOM]["more"] is True
+    await user.post("/api/export", json={"room_ids": [ROOM]})
+    await finished(user)
+    assert (await user.get("/api/news")).json()[ROOM]["new"] == 0  # the cache notices the export
+    assert (await user.get("/api/exports")).json()[0]["messages"] == 25
+
+
+async def test_damaged_export_does_not_hide_the_others(user, matrix, tmp_path):
+    await connect(user, matrix)
+    d = tmp_path / "exports" / "kaputt"
+    (d / "media").mkdir(parents=True)
+    (d / "chat.html").write_text("x")
+    (d / "events.jsonl").write_text("{kaputt")
+    matrix.rooms[ROOM] = [text_event(1)]
+    await user.post("/api/export", json={"room_ids": [ROOM]})
+    await finished(user)
+    exports = {e["dir_name"]: e for e in (await user.get("/api/exports")).json()}
+    assert "beschädigt" in exports["kaputt"]["error"] and exports["raum_example_org"]["messages"] == 1
+
+
+async def test_room_list_is_cached(user, matrix):
+    await connect(user, matrix)
+    first = (await user.get("/api/rooms/stream")).text
+    calls = matrix.count("/state")
+    assert (await user.get("/api/rooms/stream")).text == first and matrix.count("/state") == calls
+    await user.get("/api/rooms/stream?refresh=true")
+    assert matrix.count("/state") > calls
+
+
+async def test_preferences(user):
+    assert (await user.get("/api/preferences")).json()["media_days"] == 0
+    await user.post("/api/preferences", json={"media_days": 365})
+    await user.post("/api/preferences", json={"favorites": [ROOM, 5]})
+    data = (await user.post("/api/preferences", json={"media_days": -1, "disk_free": 1, "x": 1})).json()
+    assert data["favorites"] == [ROOM] and data["media_days"] == 0 and data["disk_free"] > 1 and "x" not in data
+
+
+async def test_page_scripts_are_pinned_by_hash(user):
+    for path in ("/", "/login"):
+        r = await user.get(path)
+        csp = r.headers["content-security-policy"]
+        assert "script-src 'sha256-" in csp and "unsafe-inline" not in csp.split("style-src")[0]
+        assert r.text.count("<script") == 1

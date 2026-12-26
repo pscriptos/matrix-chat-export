@@ -222,3 +222,40 @@ async def test_archive_keeps_what_the_retention_policy_removed(exporter, matrix)
         assert {p.name: p.read_bytes() for p in (d / "media").iterdir()} == {"alt.png": b"alt", "neu.png": b"neu"}
         html = (d / "chat.html").read_text(encoding="utf-8")
         assert all(x in html for x in ("Ein Jahr alt", "Inhalt", "alt.png", "neu.png"))
+
+
+async def test_cancel_keeps_the_stored_export(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(1)]
+    await run(exporter)
+    before = exporter.storage.load_events(exporter.storage.room_dir(NAME)), state(exporter)
+    matrix.rooms[ROOM] += [text_event(n) for n in range(2, 60)]
+    stop, log = asyncio.Event(), []
+    async for entry in exporter.export(ROOM, stop):
+        log.append(entry)
+        stop.set()
+    assert log[-1]["type"] == "cancelled"
+    assert (exporter.storage.load_events(exporter.storage.room_dir(NAME)), state(exporter)) == before
+    assert (await run(exporter))[-1]["type"] == "done"
+    assert len(ids(exporter)) == 59
+
+
+async def test_cancel_during_media_leaves_a_usable_export(exporter, matrix):
+    matrix.media |= {f"b{n}": b"x" for n in range(40)}
+    matrix.rooms[ROOM] = [image_event(n, f"b{n}") for n in range(40)]
+    stop, log = asyncio.Event(), []
+    async for entry in exporter.export(ROOM, stop):
+        log.append(entry)
+        if "Medien:" in entry["message"]:
+            stop.set()
+    assert log[-1]["type"] == "cancelled"
+    media = exporter.storage.room_dir(NAME) / "media"
+    assert 0 < len(list(media.iterdir())) < 40
+    assert (await run(exporter))[-1]["type"] == "done"
+    assert len(list(media.iterdir())) == 40
+
+
+async def test_unreadable_new_messages_need_attention_only_once(exporter, matrix, key_export):
+    matrix.rooms[ROOM] = [key_export[0](text_event(1))]
+    assert any(e.get("attention") for e in await run(exporter))
+    log = await run(exporter)
+    assert not any(e.get("attention") for e in log) and any("nicht lesbar" in e["message"] for e in log)

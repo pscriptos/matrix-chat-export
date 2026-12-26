@@ -1,8 +1,13 @@
 import asyncio
+import base64
+import hashlib
 import json
 import logging
 import os
+import re
+import shutil
 import tempfile
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
@@ -14,14 +19,18 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from app.auth import COOKIE, LIFETIME, Auth, AuthMiddleware
 from app.config import Settings
 from app.exporter import Busy, Exporter
+from app.jobs import Jobs
 from app.matrix import AuthExpired, MatrixError, MatrixSession
+from app.overview import Overview
+from app.preferences import Preferences
 from app.render import script_hash
 from app.storage import CorruptExport, InvalidName, Storage
 
 TEMPLATES = Path(__file__).parent / "templates"
 MAX_KEY_FILE = 200 * 1024 * 1024
+ROOMS_TTL = 3600
 
-PAGE_CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+PAGE_CSP = ("default-src 'none'; script-src 'sha256-{hash}'; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 INLINE_TYPES = {
     ".jpg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp",
@@ -67,16 +76,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     session = MatrixSession(store)
     exporter = Exporter(storage, session, settings.tz)
     auth = Auth(settings.app_password, store / "app_secret")
-    tasks: dict[str, asyncio.Task] = {}
-    logs: dict[str, list[dict]] = {}
+    jobs = Jobs(exporter)
+    overview = Overview(storage, session, settings.tz)
+    preferences = Preferences(store / "preferences.json")
+    rooms_cache: dict[str, tuple[float, list[dict]]] = {}
 
     @asynccontextmanager
     async def lifespan(_app):
         await asyncio.to_thread(session.restore)
         yield
-        for task in tasks.values():
-            task.cancel()
-        await asyncio.gather(*tasks.values(), return_exceptions=True)
+        await jobs.close()
         await session.close()
 
     app = FastAPI(title="Matrix Chat Export", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -107,12 +116,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"detail": str(e)}, 409)
 
     def page(name: str) -> HTMLResponse:
-        return HTMLResponse((TEMPLATES / name).read_text(encoding="utf-8"), headers={
-            "Content-Security-Policy": PAGE_CSP, "Cache-Control": "no-store",
+        html = (TEMPLATES / name).read_text(encoding="utf-8")
+        script = re.search(r"<script>(.*?)</script>", html, re.S)[1]
+        digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        return HTMLResponse(html, headers={
+            "Content-Security-Policy": PAGE_CSP.replace("{hash}", digest), "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"})
-
-    def busy() -> bool:
-        return any(not t.done() for t in tasks.values())
 
     # --- pages and app login ---
 
@@ -150,7 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- Matrix account ---
 
     def not_while_exporting():
-        if busy():
+        if jobs.active():
             raise HTTPException(409, "Während eines Exports nicht möglich")
 
     @app.get("/api/session")
@@ -208,22 +217,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/restore-backup")
     async def restore_backup(request: Request):
-        recovery_key = required(await json_body(request), "recovery_key", "Der Wiederherstellungsschlüssel")
+        data = await json_body(request)
+        recovery_key = required(data, "recovery_key", "Der Wiederherstellungsschlüssel")
         not_while_exporting()
-        result = await session.restore_backup(recovery_key)
+        result = await session.restore_backup(recovery_key, remember=data.get("remember") is True)
         text = f"{result['imported']} neue Schlüssel geholt, {session.key_count} sind jetzt vorhanden"
         if result["failed"]:
             text += f". {result['failed']} im Backup waren nicht lesbar"
         return {**result, "message": text}
 
+    @app.post("/api/forget-backup")
+    async def forget_backup():
+        session.forget_backup()
+        return {"ok": True}
+
     # --- rooms and export ---
 
     @app.get("/api/rooms/stream")
-    async def rooms_stream():
+    async def rooms_stream(refresh: bool = False):
         async def items():
+            user, now = session.user_id, time.monotonic()
+            cached = rooms_cache.get(user)
+            if user and cached and not refresh and now - cached[0] < ROOMS_TTL:
+                yield {"type": "total", "count": len(cached[1])}
+                for room in cached[1]:
+                    yield {"type": "room", "data": room}
+                yield {"type": "done"}
+                return
+            rooms = []
             try:
                 async for room in session.rooms():
-                    yield {"type": "total", "count": room["total"]} if "total" in room else {"type": "room", "data": room}
+                    if "total" in room:
+                        yield {"type": "total", "count": room["total"]}
+                    else:
+                        rooms.append(room)
+                        yield {"type": "room", "data": room}
+                rooms_cache.clear()
+                rooms_cache[user] = (now, rooms)
                 yield {"type": "done"}
             except MatrixError as e:
                 yield {"type": "error", "message": str(e), "expired": isinstance(e, AuthExpired)}
@@ -231,41 +261,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/export")
     async def start_export(request: Request):
-        room_id = required(await json_body(request), "room_id", "Die Raum-ID")
-        if room_id in tasks and not tasks[room_id].done():
-            raise HTTPException(409, "Für diesen Raum läuft schon ein Export")
-        log = logs[room_id] = []
+        room_ids = (await json_body(request)).get("room_ids")
+        if not isinstance(room_ids, list) or not room_ids or \
+                not all(isinstance(r, str) and r.startswith("!") for r in room_ids):
+            raise HTTPException(400, "Bitte mindestens einen Chat auswählen")
+        if not session.credentials:
+            raise HTTPException(400, "Nicht mit Matrix verbunden")
+        return {"started": jobs.start(room_ids)}
 
-        async def run():
-            async for entry in exporter.export(room_id):
-                log.append(entry)
+    @app.post("/api/export/cancel")
+    async def cancel_export(request: Request):
+        room_id = (await json_body(request)).get("room_id")
+        jobs.cancel(room_id if isinstance(room_id, str) else None)
+        return {"ok": True}
 
-        tasks[room_id] = asyncio.create_task(run())
-        return {"status": "started", "room_id": room_id}
+    @app.get("/api/jobs")
+    async def list_jobs():
+        return jobs.snapshot()
 
-    @app.get("/api/export/progress/{room_id:path}")
-    async def export_progress(room_id: str):
-        if room_id not in tasks:
-            raise HTTPException(404, "Kein Export für diesen Raum")
+    @app.get("/api/news")
+    async def news():
+        return await overview.news()
 
-        async def items():
-            task, log, sent = tasks[room_id], logs[room_id], 0
-            while True:
-                finished = task.done()
-                while sent < len(log):
-                    yield log[sent]
-                    sent += 1
-                if finished:
-                    break
-                await asyncio.sleep(0.3)
-            yield {"type": "stream_end"}
-        return event_stream(items())
+    # --- preferences ---
+
+    def preferences_with_disk() -> dict:
+        return preferences.load() | {"disk_free": shutil.disk_usage(storage.root).free}
+
+    @app.get("/api/preferences")
+    async def get_preferences():
+        return preferences_with_disk()
+
+    @app.post("/api/preferences")
+    async def set_preferences(request: Request):
+        preferences.update(await json_body(request))
+        return preferences_with_disk()
 
     # --- stored exports ---
 
     @app.get("/api/exports")
     async def list_exports():
-        return await asyncio.to_thread(storage.list_exports)
+        return await asyncio.to_thread(overview.exports)
 
     @app.delete("/api/exports/{name}")
     async def delete_export(name: str):

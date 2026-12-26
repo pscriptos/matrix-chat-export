@@ -7,7 +7,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app
+
+# Command line: docker exec <container> mce export --all
+RUN printf '#!/bin/sh\nexec python -m app.cli "$@"\n' > /usr/local/bin/mce && chmod +x /usr/local/bin/mce
 
 EXPOSE 8080
 

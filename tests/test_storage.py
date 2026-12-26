@@ -80,10 +80,11 @@ def test_zip_contains_only_chat_and_media(storage):
 
 def test_list_exports_reports_state_and_size(storage):
     make_export(storage)
-    [ex] = storage.list_exports()
+    [name] = storage.names()
+    ex = storage.describe(name)
     assert ex["room_name"] == "Testraum"
     assert ex["dir_name"] == "room_example_org"
-    assert ex["size"] >= 300_000
+    assert storage.size(storage.room_dir(name)) >= 300_000
 
 
 @pytest.mark.parametrize("mxc,expected", [

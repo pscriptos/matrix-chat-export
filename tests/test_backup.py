@@ -218,7 +218,7 @@ async def test_renewed_backup_only_warns_during_export(connected, matrix, backup
     matrix.backup["auth_data"]["public_key"] = b64(b"x" * 32)
     matrix.rooms[ROOM] = [text_event(1)]
     log, events = await export(connected, tmp_path)
-    assert [e["message"] for e in log if e.get("keys_failed")][0].count("erneuert") == 1
+    assert [e["message"] for e in log if e.get("attention")][0].count("erneuert") == 1
     assert log[-1]["type"] == "done" and len(events) == 1
 
 

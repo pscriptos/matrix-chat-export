@@ -25,6 +25,10 @@ def _log(kind: str, message: str, progress: int = 0, **extra) -> dict:
     return {"type": kind, "message": message, "progress": progress, **extra}
 
 
+class Cancelled(Exception):
+    pass
+
+
 class Busy(Exception):
     def __init__(self):
         super().__init__("Dieser Chat wird gerade exportiert. Bitte kurz warten.")
@@ -39,21 +43,26 @@ class Exporter:
     def _room_lock(self, name: str) -> asyncio.Lock:
         return self._rooms.setdefault(name, asyncio.Lock())
 
-    async def export(self, room_id: str) -> AsyncGenerator[dict, None]:
+    async def export(self, room_id: str, stop: asyncio.Event | None = None) -> AsyncGenerator[dict, None]:
+        stop = stop or asyncio.Event()
         if self.lock.locked():
             yield _log("info", "Warte auf den laufenden Export …")
         async with self.lock:
             try:
+                if stop.is_set():
+                    raise Cancelled("Abgebrochen")
                 async with self._room_lock(self.storage.name_for_room(room_id)):
-                    async for entry in self._export(room_id):
+                    async for entry in self._export(room_id, stop):
                         yield entry
+            except Cancelled as e:
+                yield _log("cancelled", str(e))
             except (MatrixError, CorruptExport) as e:
                 yield _log("error", str(e))
             except Exception as e:
                 logger.exception("Export fehlgeschlagen")
                 yield _log("error", f"Unerwarteter Fehler ({type(e).__name__}), Details stehen im Log")
 
-    async def _export(self, room_id: str) -> AsyncGenerator[dict, None]:
+    async def _export(self, room_id: str, stop: asyncio.Event) -> AsyncGenerator[dict, None]:
         name = self.storage.name_for_room(room_id)
         room_dir = self.storage.room_dir(name)
         yield _log("info", "Starte Export …", 1)
@@ -63,13 +72,14 @@ class Exporter:
             yield _log("info", f"{len(events)} Ereignisse sind schon gespeichert", 3)
 
         room = await self.session.room_state(room_id)
+        yield _log("info", "Lade Nachrichten …", 4, room_name=room["name"])
         try:
             if count := await self.session.refresh_keys():
                 yield _log("info", f"{count} neue Schlüssel aus dem Backup geholt", 4)
         except AuthExpired:
             raise
         except MatrixError as e:
-            yield _log("warning", f"Neue Schlüssel konnten nicht geholt werden: {e}", 4, keys_failed=True)
+            yield _log("warning", f"Neue Schlüssel konnten nicht geholt werden: {e}", 4, attention=True)
 
         # --- messages, newest first ---
         # Only a complete history may end early at known events. After an error it
@@ -80,6 +90,8 @@ class Exporter:
         token, page, problem = None, 0, None
         while True:
             page += 1
+            if stop.is_set():
+                raise Cancelled("Abgebrochen, der gespeicherte Stand ist unverändert")
             try:
                 data = await self.session.messages(room_id, token)
             except MatrixError as e:
@@ -104,6 +116,8 @@ class Exporter:
 
         events = sorted(events + fresh[::-1], key=_timestamp)
         decrypted, locked = await asyncio.to_thread(self._decrypt_all, events, room_id)
+        fresh_ids = {e["event_id"] for e in fresh}
+        fresh_locked = sum(_is_locked(e) and e["event_id"] in fresh_ids for e in events)
 
         self.storage.create(name)
         state |= {
@@ -119,12 +133,13 @@ class Exporter:
         if decrypted:
             yield _log("info", f"{decrypted} Nachrichten entschlüsselt", 45)
         if locked:
-            yield _log("warning", f"{locked} Nachrichten nicht lesbar, dafür fehlen die Schlüssel", 45)
+            yield _log("warning", f"{locked} Nachrichten nicht lesbar, dafür fehlen die Schlüssel", 45,
+                       attention=fresh_locked > 0)
 
         # --- media ---
         if not isinstance(problem, AuthExpired):
             try:
-                async for entry in self._load_media(events, room_dir / "media", state):
+                async for entry in self._load_media(events, room_dir / "media", state, stop):
                     yield entry
             except AuthExpired as e:
                 problem = e
@@ -139,14 +154,17 @@ class Exporter:
         if problem:
             yield _log("error", f"Der Export ist unvollständig: {problem} Bisher Geladenes ist gespeichert, "
                                 "der nächste Export holt den Rest.", 100, **links)
+        elif stop.is_set():
+            yield _log("cancelled", "Abgebrochen. Die Nachrichten sind gespeichert, "
+                                    "fehlende Medien holt der nächste Export.", 100, **links)
         else:
             yield _log("done", f"Fertig: {len(fresh)} neue Ereignisse, {state['total_media']} Medien", 100, **links)
 
     def _decrypt_all(self, events: list[dict], room_id: str) -> tuple[int, int]:
         decrypted = locked = 0
         for i, event in enumerate(events):
-            if event.get("type") != "m.room.encrypted" or not event.get("content"):
-                continue  # empty content: the message was deleted
+            if not _is_locked(event):
+                continue
             if plain := self.session.decrypt(event, room_id):
                 events[i] = plain
                 decrypted += 1
@@ -154,7 +172,8 @@ class Exporter:
                 locked += 1
         return decrypted, locked
 
-    async def _load_media(self, events: list[dict], media_dir: Path, state: dict) -> AsyncGenerator[dict, None]:
+    async def _load_media(self, events: list[dict], media_dir: Path, state: dict,
+                          stop: asyncio.Event) -> AsyncGenerator[dict, None]:
         missing: dict[str, float] = state.setdefault("missing_media", {})
         now = time.time()
         present = {p.name for p in media_dir.iterdir()}
@@ -202,6 +221,8 @@ class Exporter:
         try:
             for i, task in enumerate(asyncio.as_completed(tasks), 1):
                 await task
+                if stop.is_set():
+                    break
                 if i % 10 == 0:
                     yield _log("progress", f"Medien: {i} von {len(tasks)}", 46 + 44 * i // len(tasks))
         finally:
@@ -213,7 +234,7 @@ class Exporter:
             yield _log("warning", f"{counts['missing']} Medien gibt es auf dem Server nicht mehr", 90)
         if counts["failed"]:
             yield _log("warning", f"{counts['failed']} Medien konnten nicht geladen werden, "
-                                  "der nächste Export versucht es erneut", 90)
+                                  "der nächste Export versucht es erneut", 90, attention=True)
 
     # --- view ---
 
@@ -277,6 +298,10 @@ def _legacy_people(page: Path) -> tuple[str, dict[str, str]]:
         except (ValueError, KeyError, TypeError, AttributeError):
             logger.warning("Alte Ansicht ist nicht lesbar, Namen kommen aus den Ereignissen")
     return owner, names
+
+
+def _is_locked(event: dict) -> bool:
+    return event.get("type") == "m.room.encrypted" and bool(event.get("content"))  # empty: deleted message
 
 
 def _timestamp(event: dict) -> int:
