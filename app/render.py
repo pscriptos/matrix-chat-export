@@ -12,9 +12,6 @@ import nh3
 
 from app.media import as_dict
 
-# Raise this when the output changes. Older exports are then rebuilt when opened.
-RENDER_VERSION = 2
-
 TEMPLATE = Path(__file__).parent / "templates" / "chat_export.html"
 
 SENDER_COLORS = [
@@ -204,3 +201,8 @@ def script_hash() -> str:
     """CSP hash of the only script in the template."""
     code = re.search(r"<script>(.*?)</script>", _template(), re.S).group(1)
     return base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()
+
+
+# Raise the number when the data for the template changes. Exports with a different
+# version are rebuilt when opened, a changed template script counts as well.
+RENDER_VERSION = f"2-{script_hash()[:8]}"

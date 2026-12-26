@@ -1,6 +1,7 @@
 """One export run: load messages, decrypt, fetch media, write chat.html."""
 
 import asyncio
+import json
 import logging
 import time
 from datetime import datetime, tzinfo
@@ -24,18 +25,28 @@ def _log(kind: str, message: str, progress: int = 0, **extra) -> dict:
     return {"type": kind, "message": message, "progress": progress, **extra}
 
 
+class Busy(Exception):
+    def __init__(self):
+        super().__init__("Dieser Chat wird gerade exportiert. Bitte kurz warten.")
+
+
 class Exporter:
     def __init__(self, storage: Storage, session: MatrixSession, tz: tzinfo):
         self.storage, self.session, self.tz = storage, session, tz
-        self.lock = asyncio.Lock()
+        self.lock = asyncio.Lock()  # one export at a time
+        self._rooms: dict[str, asyncio.Lock] = {}  # protects the files of one export
+
+    def _room_lock(self, name: str) -> asyncio.Lock:
+        return self._rooms.setdefault(name, asyncio.Lock())
 
     async def export(self, room_id: str) -> AsyncGenerator[dict, None]:
         if self.lock.locked():
             yield _log("info", "Warte auf den laufenden Export …")
         async with self.lock:
             try:
-                async for entry in self._export(room_id):
-                    yield entry
+                async with self._room_lock(self.storage.name_for_room(room_id)):
+                    async for entry in self._export(room_id):
+                        yield entry
             except (MatrixError, CorruptExport) as e:
                 yield _log("error", str(e))
             except Exception as e:
@@ -207,6 +218,15 @@ class Exporter:
         state["total_media"] = len(media)
         state["render_version"] = RENDER_VERSION
 
+    def exporting(self, name: str) -> bool:
+        return self.lock.locked() and self._room_lock(name).locked()
+
+    async def delete(self, name: str) -> bool:
+        if self.exporting(name):
+            raise Busy()
+        async with self._room_lock(name):
+            return await asyncio.to_thread(self.storage.delete, name)
+
     async def ensure_current(self, name: str) -> Path:
         """Path of chat.html. Views from older versions are rebuilt from the stored events."""
         room_dir = self.storage.room_dir(name)
@@ -215,7 +235,9 @@ class Exporter:
             raise FileNotFoundError(name)
         if self.storage.load_state(room_dir).get("render_version") == RENDER_VERSION:
             return page
-        async with self.lock:
+        if self.exporting(name):
+            raise Busy()
+        async with self._room_lock(name):
             state = self.storage.load_state(room_dir)
             if state.get("render_version") != RENDER_VERSION:
                 await asyncio.to_thread(self._rebuild, room_dir, state)
@@ -224,8 +246,30 @@ class Exporter:
     def _rebuild(self, room_dir: Path, state: dict) -> None:
         if not (room_dir / "events.jsonl").exists():
             raise CorruptExport("Zu diesem Export fehlen die gespeicherten Nachrichten")
+        if not state.get("own_user") or not state.get("members"):
+            owner, names = _legacy_people(room_dir / "chat.html")
+            state["own_user"] = state.get("own_user") or owner or self.session.user_id
+            state["members"] = state.get("members") or names
         self._write_html(room_dir, self.storage.load_events(room_dir), state)
+        if not state["own_user"]:
+            del state["render_version"]  # try again once the account is known
         self.storage.save_state(room_dir, state)
+
+
+def _legacy_people(page: Path) -> tuple[str, dict[str, str]]:
+    """Own user id and display names from a page written by version 1."""
+    owner, names = "", {}
+    _, found, rest = page.read_text(encoding="utf-8").partition("var D = ")
+    if found:
+        try:
+            for m in json.JSONDecoder().raw_decode(rest)[0]["messages"]:
+                if m.get("t") == "msg":
+                    names[m["s"]] = m["n"]
+                    if m["o"]:
+                        owner = m["s"]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            logger.warning("Alte Ansicht ist nicht lesbar, Namen kommen aus den Ereignissen")
+    return owner, names
 
 
 def _timestamp(event: dict) -> int:

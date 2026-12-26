@@ -611,7 +611,7 @@ async function loadExports() {
       item.innerHTML =
         '<div class="info">' +
           '<div class="name">' + escHtml(ex.room_name) + "</div>" +
-          '<div class="meta">' + ex.total_events + " Nachrichten, " + ex.total_media + " Medien &middot; " + formatDate(ex.last_export) + (ex.complete === false ? " &middot; unvollständig" : "") + "</div>" +
+          '<div class="meta">' + ex.total_events + " Ereignisse, " + ex.total_media + " Medien &middot; " + formatDate(ex.last_export) + (ex.complete === false ? " &middot; unvollständig" : "") + "</div>" +
         "</div>" +
         '<div class="actions">' +
           '<a class="btn secondary" href="' + ex.html_path + '" target="_blank" style="font-size:13px;padding:6px 14px">Öffnen</a>' +

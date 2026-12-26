@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from app.auth import COOKIE, LIFETIME, Auth, AuthMiddleware
 from app.config import Settings
-from app.exporter import Exporter
+from app.exporter import Busy, Exporter
 from app.matrix import AuthExpired, MatrixError, MatrixSession
 from app.render import script_hash
 from app.storage import CorruptExport, InvalidName, Storage
@@ -96,6 +96,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(CorruptExport)
     async def corrupt(_request, e: CorruptExport):
         return JSONResponse({"detail": str(e)}, 500)
+
+    @app.exception_handler(Busy)
+    async def is_busy(_request, e: Busy):
+        return JSONResponse({"detail": str(e)}, 409)
 
     def page(name: str) -> HTMLResponse:
         return HTMLResponse((TEMPLATES / name).read_text(encoding="utf-8"), headers={
@@ -248,11 +252,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.delete("/api/exports/{name}")
     async def delete_export(name: str):
-        if exporter.lock.locked():
-            raise HTTPException(409, "Während eines Exports nicht möglich")
-        async with exporter.lock:
-            if not await asyncio.to_thread(storage.delete, name):
-                raise FileNotFoundError(name)
+        if not await exporter.delete(name):
+            raise FileNotFoundError(name)
         return {"ok": True}
 
     @app.get("/api/exports/{name}/zip")

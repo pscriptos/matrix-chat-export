@@ -1,8 +1,10 @@
+import asyncio
+import json
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.exporter import Exporter
+from app.exporter import Busy, Exporter
 from app.storage import Storage
 from tests.conftest import ROOM
 from tests.fake_matrix import image_event, text_event
@@ -149,3 +151,54 @@ async def test_old_html_is_rebuilt_without_matrix(exporter, matrix):
     await exporter.ensure_current(NAME)
     html = (d / "chat.html").read_text(encoding="utf-8")
     assert "Hallo Archiv" in html and '"Alt"' in html
+
+
+async def test_legacy_view_keeps_own_side_and_names_without_session(tmp_path, session):
+    storage = Storage(tmp_path / "exports")
+    d = storage.create("alt")
+    mine = text_event(1, "Von mir")
+    mine["sender"] = "@ich:example.org"
+    storage.save_events(d, [mine, text_event(2, "Von Anna")])
+    storage.save_state(d, {"room_id": ROOM, "room_name": "Alt"})
+    data = {"roomName": "Alt", "messages": [
+        {"t": "date", "text": "x"},
+        {"t": "msg", "s": "@ich:example.org", "n": "Ich selbst", "o": True, "b": "x"},
+        {"t": "msg", "s": "@anna:example.org", "n": "Anna Muster", "o": False, "b": ""}]}
+    (d / "chat.html").write_text("<script>\nvar D = " + json.dumps(data) + ";\n\nvar CHUNK = 200;</script>",
+                                 encoding="utf-8")
+    await Exporter(storage, session, ZoneInfo("Europe/Berlin")).ensure_current("alt")
+    html = (d / "chat.html").read_text(encoding="utf-8")
+    new = json.loads(html.split('id="data">')[1].split("</script>")[0])
+    msgs = [m for m in new["messages"] if m["t"] == "msg"]
+    assert [(m["n"], m["o"]) for m in msgs] == [("Ich selbst", True), ("Anna Muster", False)]
+    assert storage.load_state(d)["own_user"] == "@ich:example.org"
+
+
+async def test_unknown_owner_is_not_marked_as_final(tmp_path, session):
+    storage = Storage(tmp_path / "exports")
+    d = storage.create("alt")
+    storage.save_events(d, [text_event(1)])
+    (d / "chat.html").write_text("ohne Daten", encoding="utf-8")
+    await Exporter(storage, session, ZoneInfo("Europe/Berlin")).ensure_current("alt")
+    assert "render_version" not in storage.load_state(d)
+
+
+async def test_running_export_does_not_block_other_views(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(n) for n in range(5)]
+    await run(exporter)
+    other = exporter.storage.create("andere")
+    exporter.storage.save_events(other, [text_event(1, "Andere")])
+    (other / "chat.html").write_text("alt", encoding="utf-8")
+    stale = state(exporter) | {"render_version": 1}
+    exporter.storage.save_state(exporter.storage.room_dir(NAME), stale)
+
+    running = exporter.export(ROOM)
+    await anext(running)
+    await asyncio.wait_for(exporter.ensure_current("andere"), 2)
+    with pytest.raises(Busy):
+        await asyncio.wait_for(exporter.ensure_current(NAME), 2)
+    with pytest.raises(Busy):
+        await exporter.delete(NAME)
+    async for _ in running:
+        pass
+    await exporter.ensure_current(NAME)

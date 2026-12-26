@@ -58,6 +58,7 @@ class MatrixSession:
         self.device_file = self.store / "last_device.json"
         self.credentials: dict | None = None
         self.olm: Olm | None = None
+        self.key_count = 0  # cached, the store itself changes while decrypting in a thread
         self.pending_sso: dict[str, tuple[str, float]] = {}
         self._http: aiohttp.ClientSession | None = None
         self._status: tuple[str, float] = ("none", 0.0)
@@ -151,6 +152,7 @@ class MatrixSession:
         olm = self._load_olm(creds["user_id"], creds["device_id"])
         self._close_olm(self.olm)
         self.olm, self.credentials = olm, creds
+        self.key_count = sum(1 for _ in olm.inbound_group_store)
         self._status = ("unknown", 0.0)
 
     def _last_device(self, homeserver: str) -> dict:
@@ -269,7 +271,7 @@ class MatrixSession:
             return {"status": "none", **self._remembered(), "keys": 0}
         return {"status": self._status[0], "user_id": self.user_id,
                 "homeserver": self.credentials["homeserver"],
-                "keys": sum(1 for _ in self.olm.inbound_group_store)}
+                "keys": self.key_count}
 
     def _remembered(self) -> dict:
         try:
@@ -289,7 +291,9 @@ class MatrixSession:
             except (EncryptionError, ValueError, KeyError, TypeError) as e:
                 logger.info("Schlüsselimport fehlgeschlagen: %s", type(e).__name__)
                 raise MatrixError("Import nicht möglich. Datei oder Passphrase stimmt nicht.") from e
-            return await asyncio.to_thread(self._add_sessions, self.olm, sessions)
+            count = await asyncio.to_thread(self._add_sessions, self.olm, sessions)
+            self.key_count += count
+            return count
 
     def decrypt(self, event: dict, room_id: str) -> dict | None:
         """Decrypted copy of a stored m.room.encrypted event, or None."""

@@ -73,3 +73,9 @@ def test_empty_room():
 
 def test_room_name_with_placeholder_text():
     assert "__DATA__" in render([msg(body="__DATA__")])
+
+
+def test_render_version_follows_the_template():
+    # Stored pages contain the script, the CSP hash is computed from the template.
+    from app.render import RENDER_VERSION
+    assert script_hash()[:8] in RENDER_VERSION
