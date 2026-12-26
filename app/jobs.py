@@ -48,6 +48,11 @@ class Jobs:
             if job["state"] in ACTIVE:
                 job |= {"state": "error", "message": "Der Export wurde unterbrochen", "finished": time.time()}
 
+    async def wait(self, room_ids: list[str]) -> list[dict]:
+        """Results of the given rooms, as soon as all of them are finished."""
+        await asyncio.gather(*(self._tasks[r] for r in room_ids if r in self._tasks), return_exceptions=True)
+        return [self._jobs[r] for r in room_ids if r in self._jobs]
+
     def cancel(self, room_id: str | None = None) -> None:
         """Ends exports at the next safe point, nothing is left half written."""
         for rid, stop in self._stops.items():

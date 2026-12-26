@@ -79,3 +79,21 @@ def test_render_version_follows_the_template():
     # Stored pages contain the script, the CSP hash is computed from the template.
     from app.render import RENDER_VERSION
     assert script_hash()[:8] in RENDER_VERSION
+
+
+def test_captions_and_sizes_of_media():
+    info = {"w": 800, "h": 600}
+    plain = msg("IMG.jpg", msgtype="m.image", filename="IMG.jpg", info=info)
+    caption = msg("Am See", msgtype="m.image", filename="IMG.jpg", info={"w": "8", "h": 0})
+    a, b = preprocess([plain, caption], {}, ME, TZ)[1:]
+    assert "cap" not in a and (a["w"], a["h"]) == (800, 600)
+    assert b["cap"] and b["b"] == "Am See" and b["file"] == "IMG.jpg" and "w" not in b
+
+
+def test_type_of_files_without_ending(tmp_path):
+    from app.media import sniff_type
+    f = tmp_path / "x"
+    for data, kind in ((b"\xff\xd8\xff\xe0", "image/jpeg"), (b"OggS123", "audio/ogg"), (b"\0\0\0 ftypisom", "video/mp4"),
+                       (b"<html><script>", None), (b"<svg onload=x>", None), (b"", None)):
+        f.write_bytes(data)
+        assert sniff_type(f) == kind

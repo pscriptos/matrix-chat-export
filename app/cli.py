@@ -16,6 +16,7 @@ import urllib.request
 from datetime import datetime
 from http.cookiejar import CookieJar
 
+USER_AGENT = "mce-cli"  # the app refuses it while the command line is switched off
 POLL_SECONDS = 1.0
 LOST_AFTER = 120  # seconds without an answer until a running export counts as lost
 
@@ -30,7 +31,7 @@ class Client:
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
 
     def open(self, path: str, body: dict | None = None):
-        request = urllib.request.Request(self.url + path, headers={"Content-Type": "application/json"},
+        request = urllib.request.Request(self.url + path, headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
                                          data=None if body is None else json.dumps(body).encode())
         try:
             return self.opener.open(request, timeout=300)

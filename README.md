@@ -31,7 +31,9 @@
 - **Bleibt erhalten** — was einmal gesichert ist, bleibt im Export, auch wenn der Server es später löscht
 - **Übersicht** — zeigt pro Chat Monat für Monat, was gesichert ist, was neu ist und welche Medien der Server schon gelöscht hat. Mit eingetragener Löschfrist warnt die App rechtzeitig
 - **Alle aktualisieren** — sichert alle Chats der Liste nacheinander, mit Fortschritt und Abbrechen
-- **Kommandozeile** — für automatische Exporte, zum Beispiel per Cron
+- **Automatik** — sichert alle Chats täglich, wöchentlich, monatlich, alle drei oder sechs Monate, direkt in der Weboberfläche einstellbar
+- **Chatansicht** — beginnt bei den neuesten Nachrichten und lädt beim Scrollen nach. Die Suche findet Text, Bildtexte und Dateinamen im ganzen Chat, Bilder, Videos und Audio öffnen sich in einer Großansicht. Funktioniert auch offline aus dem ZIP
+- **Kommandozeile** — für eigene Skripte, lässt sich in der Weboberfläche ein- und ausschalten
 - **Eigenes Passwort** — die Weboberfläche und alle Exporte sind nur nach Anmeldung erreichbar
 - **ZIP-Download** — fertigen Export als ZIP-Archiv herunterladen
 - **Drei Login-Methoden** — Anmeldung im Browser über den Matrix-Server (SSO), per Benutzername/Passwort oder Access Token
@@ -82,7 +84,20 @@ Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar.
 
 ## Automatische Exporte
 
-Im Container gibt es den Befehl `mce`. Er nutzt die laufende App, Weboberfläche und Kommandozeile kommen sich also nicht in die Quere.
+Unter „Automatik“ einschalten, Rhythmus und Uhrzeit wählen, fertig. Die Zeit richtet sich nach `TZ`. War die App zum geplanten Zeitpunkt aus, holt sie den Export beim nächsten Start nach. Gab es Probleme, steht das auf der Übersicht.
+
+Dafür einmal unter „Konto“ einrichten:
+
+1. **Im Browser anmelden.** Ein eingefügter Access Token endet mit der Sitzung, aus der er stammt.
+2. **Wiederherstellungsschlüssel eingeben** und „Für automatische Exporte merken“ eingeschaltet lassen.
+
+Löscht dein Server Medien nach einer Frist, exportiere deutlich öfter als diese Frist. Dann schadet auch ein ausgefallener Lauf nicht.
+
+### Kommandozeile
+
+Für eigene Skripte gibt es im Container den Befehl `mce`. Er ist ausgeschaltet, bis du ihn unter „Automatik“ erlaubst. Das schützt vor versehentlicher Nutzung, nicht vor jemandem, der auf dem Host schon Docker-Rechte hat.
+
+Der Befehl nutzt die laufende App, Weboberfläche und Kommandozeile kommen sich also nicht in die Quere.
 
 ```bash
 docker exec matrix-chat-export mce status                   # Anmeldung und Schlüssel prüfen
@@ -103,13 +118,6 @@ Beispiel für Cron, am ersten Tag jedes Monats um 03:15 Uhr. Mit `--quiet` gibt 
 | `0` | Alles vollständig gesichert |
 | `1` | Mindestens ein Chat braucht Aufmerksamkeit, zum Beispiel unvollständig oder neue Nachrichten nicht lesbar |
 | `2` | Nichts gestartet, zum Beispiel weil die Matrix-Anmeldung abgelaufen ist |
-
-Dafür einmal in der Weboberfläche einrichten:
-
-1. **Im Browser anmelden.** Ein eingefügter Access Token endet mit der Sitzung, aus der er stammt.
-2. **Wiederherstellungsschlüssel eingeben** und das Häkchen „Für automatische Exporte merken“ gesetzt lassen.
-
-Löscht dein Server Medien nach einer Frist, exportiere deutlich öfter als diese Frist. Dann schadet auch ein ausgefallener Lauf nicht.
 
 ## Sicherheit
 

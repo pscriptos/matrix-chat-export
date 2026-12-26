@@ -249,3 +249,30 @@ async def test_page_scripts_are_pinned_by_hash(user):
         csp = r.headers["content-security-policy"]
         assert "script-src 'sha256-" in csp and "unsafe-inline" not in csp.split("style-src")[0]
         assert r.text.count("<script") == 1
+
+
+async def test_automatic_export_runs_in_the_app(user, matrix, tmp_path, monkeypatch):
+    import json, time
+    from app import schedule
+    await connect(user, matrix)
+    matrix.rooms[ROOM] = [text_event(1)]
+    await user.post("/api/export", json={"room_ids": [ROOM]})
+    await finished(user)
+    data = (await user.post("/api/preferences", json={"schedule": {"on": True, "every": "day", "time": "00:00"}})).json()
+    assert data["auto"]["next"] and data["auto"]["last"] is None
+    file = tmp_path / "store" / "schedule.json"
+    matrix.rooms[ROOM].append(text_event(2))
+    file.write_text(json.dumps({"handled": time.time() - 3 * 86400}))
+    monkeypatch.setattr(schedule, "CHECK_SECONDS", 0.02)
+    async with user.app.router.lifespan_context(user.app):  # like a restart after a missed run
+        for _ in range(200):
+            last = (await user.get("/api/preferences")).json()["auto"]["last"]
+            if last and last["ok"]:
+                break
+            await asyncio.sleep(0.02)
+        assert last["ok"] and "1 neue" in last["text"]
+
+
+async def test_wrong_schedule_falls_back(user):
+    data = (await user.post("/api/preferences", json={"schedule": {"on": "ja", "every": "x", "time": "25:00"}})).json()
+    assert data["schedule"] == {"on": False, "every": "month", "time": "03:15"} and data["cli"] is False

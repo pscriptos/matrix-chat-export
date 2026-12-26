@@ -69,3 +69,16 @@ def media_map(events: list[dict], media_dir: Path) -> dict[str, str]:
         if name in present and event.get("event_id"):
             result[event["event_id"]] = name
     return result
+
+
+def sniff_type(path: Path) -> str | None:
+    """Type of a file without a known ending, from its first bytes. Only harmless media."""
+    with open(path, "rb") as f:
+        head = f.read(12)
+    for start, kind in ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG", "image/png"), (b"GIF8", "image/gif"),
+                        (b"OggS", "audio/ogg")):
+        if head.startswith(start):
+            return kind
+    if head[:4] == b"RIFF" and head[8:] == b"WEBP":
+        return "image/webp"
+    return "video/mp4" if head[4:8] == b"ftyp" else None

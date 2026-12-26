@@ -19,6 +19,7 @@ SENDER_COLORS = [
     "#2ed573", "#1e90ff", "#ff4757", "#eccc68", "#a29bfe", "#fd79a8",
     "#00cec9", "#e17055", "#6c5ce7", "#fab1a0",
 ]
+MEDIA_TYPES = {"m.image", "m.video", "m.audio", "m.file"}
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
           "September", "Oktober", "November", "Dezember"]
@@ -116,6 +117,16 @@ def _message(event: dict, content: dict, media: str, names: dict, own_user: str,
         msg["del"] = True
     if msgtype == "m.audio" and ("org.matrix.msc3245.voice" in content or "org.matrix.msc1767.audio" in content):
         msg["voice"] = True
+    if msgtype in MEDIA_TYPES:
+        info = as_dict(content.get("info"))
+        filename = _text(content.get("filename"))
+        if filename and filename != msg["b"]:  # then the body is a caption
+            msg |= {"file": filename, "cap": True}
+        elif not filename:
+            msg.pop("fb", None)
+        width, height = info.get("w"), info.get("h")
+        if all(isinstance(n, int) and n > 0 for n in (width, height)):
+            msg |= {"w": width, "h": height}
     if msgtype == "m.file":
         msg["fs"] = format_size(as_dict(content.get("info")).get("size"))
     if msgtype == "m.location":
@@ -205,4 +216,4 @@ def script_hash() -> str:
 
 # Raise the number when the data for the template changes. Exports with a different
 # version are rebuilt when opened, a changed template script counts as well.
-RENDER_VERSION = f"2-{script_hash()[:8]}"
+RENDER_VERSION = f"3-{script_hash()[:8]}"

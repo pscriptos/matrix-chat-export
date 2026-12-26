@@ -38,17 +38,37 @@ async def mce(tmp_path, matrix, monkeypatch, capsys):
         return code, out.out, out.err
 
     def connect():
+        switch(True)
         client = cli.Client(f"http://127.0.0.1:{port}", "richtig")
         client.login()
         client.call("/api/connect", {"method": "token", "homeserver": matrix.url, "token": "tok"})
 
+    def switch(on):
+        monkeypatch.setattr(cli, "USER_AGENT", "browser")  # the switch is in the web interface
+        client = cli.Client(f"http://127.0.0.1:{port}", "richtig")
+        client.login()
+        client.call("/api/preferences", {"cli": on})
+        monkeypatch.setattr(cli, "USER_AGENT", original)
+
+    original = cli.USER_AGENT
+    run.switch = lambda on: asyncio.to_thread(switch, on)
     run.connect = lambda: asyncio.to_thread(connect)
     yield run
     server.should_exit = True
     await asyncio.to_thread(thread.join)
 
 
+async def test_switched_off_by_default(mce):
+    code, out, err = await mce("list")
+    assert code == 2 and "ausgeschaltet" in err and out == ""
+    await mce.switch(True)
+    assert (await mce("list"))[0] == 0
+    await mce.switch(False)
+    assert (await mce("list"))[0] == 2
+
+
 async def test_not_connected(mce):
+    await mce.switch(True)
     for args in (["status"], ["export", "--all"]):
         code, out, err = await mce(*args)
         assert code == 2 and "Nicht mit Matrix verbunden" in err and out == ""

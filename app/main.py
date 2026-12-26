@@ -17,13 +17,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 
 from app.auth import COOKIE, LIFETIME, Auth, AuthMiddleware
+from app.cli import USER_AGENT
 from app.config import Settings
 from app.exporter import Busy, Exporter
 from app.jobs import Jobs
 from app.matrix import AuthExpired, MatrixError, MatrixSession
+from app.media import sniff_type
 from app.overview import Overview
 from app.preferences import Preferences
 from app.render import script_hash
+from app.schedule import Scheduler
 from app.storage import CorruptExport, InvalidName, Storage
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -79,12 +82,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     jobs = Jobs(exporter)
     overview = Overview(storage, session, settings.tz)
     preferences = Preferences(store / "preferences.json")
+    scheduler = Scheduler(store / "schedule.json", settings.tz, jobs, lambda: preferences.load()["schedule"],
+                          lambda: [e["room_id"] for e in overview.exports() if e["room_id"].startswith("!")],
+                          session.status)
     rooms_cache: dict[str, tuple[float, list[dict]]] = {}
 
     @asynccontextmanager
     async def lifespan(_app):
         await asyncio.to_thread(session.restore)
+        scheduler.start()
         yield
+        await scheduler.close()
         await jobs.close()
         await session.close()
 
@@ -145,6 +153,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         data = await json_body(request)
         if not auth.check_password(address, data.get("password")):
             raise HTTPException(401, "Das Passwort stimmt nicht")
+        if request.headers.get("user-agent") == USER_AGENT and not preferences.load()["cli"]:
+            raise HTTPException(403, "Die Kommandozeile ist ausgeschaltet. "
+                                     "Einschalten kannst du sie in der Weboberfläche unter „Automatik“.")
         response = JSONResponse({"ok": True})
         secure = request.url.scheme == "https" or settings.public_url.startswith("https://")
         response.set_cookie(COOKIE, auth.new_cookie(), max_age=LIFETIME, httponly=True, samesite="lax", secure=secure)
@@ -286,7 +297,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- preferences ---
 
     def preferences_with_disk() -> dict:
-        return preferences.load() | {"disk_free": shutil.disk_usage(storage.root).free}
+        return preferences.load() | {"disk_free": shutil.disk_usage(storage.root).free, "auto": scheduler.info()}
 
     @app.get("/api/preferences")
     async def get_preferences():
@@ -294,7 +305,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/preferences")
     async def set_preferences(request: Request):
-        preferences.update(await json_body(request))
+        before = preferences.load()["schedule"]
+        if preferences.update(await json_body(request))["schedule"] != before:
+            scheduler.changed()
         return preferences_with_disk()
 
     # --- stored exports ---
@@ -323,7 +336,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(await exporter.ensure_current(name), media_type="text/html", headers={
             "Content-Security-Policy": (
                 f"default-src 'none'; script-src 'sha256-{script_hash()}'; style-src 'unsafe-inline'; "
-                "img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+                "img-src 'self' data:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
             "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"})
 
     @app.get("/exports/{name}/media/{file}")
@@ -332,7 +345,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path = media_dir / file
         if path.resolve().parent != media_dir.resolve() or not path.is_file():
             raise FileNotFoundError(file)
-        kind = INLINE_TYPES.get(path.suffix)
+        kind = INLINE_TYPES.get(path.suffix) or (None if path.suffix else sniff_type(path))
         return FileResponse(path, media_type=kind or "application/octet-stream",
                             content_disposition_type="inline" if kind else "attachment", filename=file,
                             headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'"})

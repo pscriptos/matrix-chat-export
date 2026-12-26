@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Matrix Chat Export</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2048%2048%22%20aria-hidden%3D%22true%22%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%2223%22%20fill%3D%22%23fff%22%20stroke%3D%22%23111%22%20stroke-width%3D%22.6%22/%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%2221%22%20fill%3D%22%23254d70%22/%3E%3Cpath%20d%3D%22M4%2021a20%2020%200%200%201%2040%200c-9%2014-31%2014-40%200z%22%20fill%3D%22%2324679b%22/%3E%3Cpath%20d%3D%22M14%2013h20a3%203%200%200%201%203%203v13a3%203%200%200%201-3%203H23l-7%206v-6h-2a3%203%200%200%201-3-3V16a3%203%200%200%201%203-3z%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.6%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M24%2017v9M20%2022.500l4%204%204-4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.600%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2048%2048%22%20aria-hidden%3D%22true%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22logo-blue%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%232f7fbd%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23234867%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%2224%22%20fill%3D%22%231b3a54%22/%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%2223%22%20fill%3D%22%23fff%22/%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%2221%22%20fill%3D%22url%28%23logo-blue%29%22/%3E%3Cpath%20d%3D%22M15%2013h18a3%203%200%200%201%203%203v12a3%203%200%200%201-3%203H23l-6%205.500V31h-2a3%203%200%200%201-3-3V16a3%203%200%200%201%203-3z%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.600%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M24%2017v9M20%2022.500l4%204%204-4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.600%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
 <style>
 :root {
   color-scheme: light dark;
@@ -149,6 +149,7 @@ a.item:focus-visible { outline-offset: -2px; }
 .settings .wide { grid-column: 1 / -1; }
 .settings h3 { font-size: .95rem; display: flex; align-items: center; gap: 8px; }
 .settings h3 .badge { margin-left: auto; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; max-width: 520px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 550; position: relative; }
 .switch input { position: absolute; opacity: 0; width: 1px; min-height: 1px; }
@@ -210,7 +211,7 @@ dialog::backdrop { background: rgb(10 12 20 / .55); backdrop-filter: blur(3px); 
 <div class="shell">
   <aside class="sidebar">
     <div class="sidebar-head">
-      <a class="brand" href="#overview"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#fff" stroke="#111" stroke-width=".6"/><circle cx="24" cy="24" r="21" fill="#254d70"/><path d="M4 21a20 20 0 0 1 40 0c-9 14-31 14-40 0z" fill="#24679b"/><path d="M14 13h20a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H23l-7 6v-6h-2a3 3 0 0 1-3-3V16a3 3 0 0 1 3-3z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M24 17v9M20 22.500l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Chat Export</span></a>
+      <a class="brand" href="#overview"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="logo-blue" x2="0" y2="1"><stop stop-color="#2f7fbd"/><stop offset="1" stop-color="#234867"/></linearGradient></defs><circle cx="24" cy="24" r="24" fill="#1b3a54"/><circle cx="24" cy="24" r="23" fill="#fff"/><circle cx="24" cy="24" r="21" fill="url(#logo-blue)"/><path d="M15 13h18a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H23l-6 5.500V31h-2a3 3 0 0 1-3-3V16a3 3 0 0 1 3-3z" fill="none" stroke="#fff" stroke-width="2.600" stroke-linejoin="round"/><path d="M24 17v9M20 22.500l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Chat Export</span></a>
       <button class="btn icon ghost" id="nav-toggle" aria-label="Menü ein- oder ausklappen" title="Menü ein- oder ausklappen"><i data-icon="menu"></i></button>
     </div>
     <nav class="nav" id="nav" aria-label="Bereiche">
@@ -276,12 +277,29 @@ dialog::backdrop { background: rgb(10 12 20 / .55); backdrop-filter: blur(3px); 
           <p class="dim" id="auto-login-text"></p></div>
         <div class="card"><h3>2. Schlüssel gemerkt <span class="badge" id="auto-keys"></span></h3>
           <p class="dim" id="auto-keys-text"></p></div>
-        <div class="card wide"><h3>3. Befehl für die Aufgabenplanung</h3>
+        <form class="card wide" id="schedule"><h3>3. Automatisch sichern <span class="badge" id="auto-state"></span></h3>
+          <label class="switch"><input type="checkbox" id="auto-on"><span></span>Alle Chats aus deiner Liste regelmäßig sichern</label>
+          <div class="pair">
+            <label class="field">Rhythmus <select id="auto-every">
+              <option value="day">Jeden Tag</option>
+              <option value="week">Jede Woche, montags</option>
+              <option value="month">Jeden Monat, am 1.</option>
+              <option value="quarter">Alle 3 Monate</option>
+              <option value="halfyear">Alle 6 Monate</option></select></label>
+            <label class="field">Uhrzeit <input type="time" id="auto-time" required></label>
+          </div>
+          <p class="dim" id="auto-next"></p>
+          <p class="result" id="auto-last"></p>
+          <p class="dim">Löscht dein Server Medien nach einer Frist, dann sichere deutlich öfter als diese Frist.</p></form>
+        <div class="card wide"><h3>Kommandozeile</h3>
+          <label class="switch"><input type="checkbox" id="cli-on"><span></span>Befehl „mce“ erlauben</label>
+          <p class="dim">Für eigene Skripte auf dem Docker-Host. Für die Automatik oben brauchst du das nicht.</p>
+          <div id="cli-help" class="stack">
           <p class="dim">Sichert alle Chats aus deiner Liste und meldet sich nur bei Problemen:</p>
           <code>docker exec matrix-chat-export mce export --all --quiet</code>
           <p class="dim">Als Cronjob, zum Beispiel am ersten Tag jedes Monats um 03:15 Uhr:</p>
           <code>15 3 1 * * docker exec matrix-chat-export mce export --all --quiet</code>
-          <p class="dim">Löscht dein Server Medien nach einer Frist, dann sichere deutlich öfter als diese Frist.</p></div>
+          </div></div>
       </div>
     </section>
 
@@ -393,7 +411,7 @@ const ICONS = {
 const VIEWS = {overview: "Übersicht", chats: "Chats", rooms: "Räume", auto: "Automatik", account: "Konto", settings: "Einstellungen"};
 const ACTIVE = ["waiting", "running"];
 const ROOMS_SHOWN = 25;
-const state = {session: {status: "loading"}, chats: [], news: {}, newsState: "", jobs: {}, prefs: {favorites: [], media_days: 0}, rooms: null, filter: "all"};
+const state = {session: {status: "loading"}, chats: [], news: {}, newsState: "", jobs: {}, prefs: {favorites: [], schedule: {}, auto: {}, media_days: 0}, rooms: null, filter: "all"};
 const num = n => Number(n || 0).toLocaleString("de-DE");
 const count = (n, one, many) => num(n) + " " + (n === 1 ? one : many);
 const size = b => b >= 1e9 ? (b / 1e9).toLocaleString("de-DE", {maximumFractionDigits: 1}) + " GB" : num(Math.max(1, Math.round(b / 1e6))) + " MB";
@@ -626,7 +644,10 @@ function drawNotice() {
   if (status === "expired") note("warn", "Deine Matrix-Anmeldung ist abgelaufen. Gesicherte Chats und Schlüssel sind noch da.", button("", "", "Neu anmelden", openConnect));
   else if (status === "unreachable") note("warn", "Der Matrix-Server ist gerade nicht erreichbar.", button("", "", "Noch einmal", () => loadSession().catch(fail)));
   else if (status === "none" && state.chats.length) note("", "Nicht mit Matrix verbunden. Zum Aktualisieren melde dich an.", button("", "", "Anmelden", openConnect));
-  else if (view() === "overview" && connected() && !state.newsState) {
+  const auto = state.prefs.auto.last;
+  if (view() === "overview" && state.prefs.schedule.on && auto && !auto.ok && !anyActive())
+    note("warn", `Der letzte automatische Export hatte Probleme: ${auto.text}`, button("", "", "Ansehen", () => location.hash = "auto"));
+  if (view() === "overview" && connected() && !state.newsState) {
     const dates = state.chats.filter(hasNews).map(c => Date.parse(c.last_export)).filter(t => !isNaN(t));
     if (!days && state.chats.length) note("", "Löscht dein Server alte Medien? Mit der Frist warnt dich die App rechtzeitig.", button("", "", "Eintragen", () => location.hash = "settings"));
     else if (days && dates.length) {
@@ -739,6 +760,18 @@ function showPreferences(prefs) {
   const select = $("#media-days"), value = String(prefs.media_days);
   if (![...select.options].some(o => o.value === value)) select.append(new Option(`Medien nach ${value} Tagen`, value));
   select.value = value;
+  const plan = prefs.schedule, last = prefs.auto.last, moment = text => new Date(text).toLocaleString("de-DE", {dateStyle: "long", timeStyle: "short"}) + " Uhr";
+  $("#auto-on").checked = plan.on;
+  $("#auto-every").value = plan.every;
+  $("#auto-time").value = plan.time;
+  $("#auto-state").className = "badge " + (plan.on ? "ok" : "");
+  $("#auto-state").textContent = plan.on ? "Eingeschaltet" : "Aus";
+  $("#auto-next").textContent = plan.on ? "Nächster Export: " + moment(prefs.auto.next) : "Zurzeit sicherst du nur von Hand.";
+  $("#auto-last").hidden = !last;
+  $("#auto-last").className = last && last.ok ? "dim" : "result";
+  $("#auto-last").textContent = last ? `Zuletzt: ${moment(last.time)}. ${last.text}` : "";
+  $("#cli-on").checked = prefs.cli;
+  $("#cli-help").hidden = !prefs.cli;
 }
 const savePreferences = async changes => { showPreferences(await api("/api/preferences", changes)); render(); };
 const toggleFavorite = id => savePreferences({favorites: state.prefs.favorites.includes(id)
@@ -840,6 +873,14 @@ $("#disconnect").onclick = () => ask({
   text: "Gesicherte Chats und Schlüssel bleiben erhalten. Der gemerkte Backup-Zugang wird gelöscht.",
   run: async () => { await api("/api/disconnect", {}); state.news = {}; state.rooms = null; await loadSession(); }});
 $("#logout").onclick = async () => { await api("/api/logout", {}).catch(() => {}); location.href = "/login"; };
+const saveSchedule = () => {
+  if (!$("#auto-time").value) return;
+  savePreferences({schedule: {on: $("#auto-on").checked, every: $("#auto-every").value, time: $("#auto-time").value}})
+    .then(() => toast("Gespeichert"), fail);
+};
+["#auto-on", "#auto-every", "#auto-time"].forEach(f => $(f).onchange = saveSchedule);
+$("#schedule").onsubmit = e => e.preventDefault();
+$("#cli-on").onchange = e => savePreferences({cli: e.target.checked}).then(() => toast("Gespeichert"), fail);
 $("#media-days").onchange = e => savePreferences({media_days: Number(e.target.value)}).then(() => toast("Gespeichert"), fail);
 $("#open-connect").onclick = openConnect;
 
