@@ -499,15 +499,15 @@ class MatrixSession:
         params = {"dir": "b", "limit": "200"} | ({"from": token} if token else {})
         return as_dict(await self.request("GET", f"{API}/rooms/{quote(room_id, safe='')}/messages", params=params))
 
-    async def download(self, mxc: str) -> bytes:
+    async def download(self, mxc: str, attempts: int = 0) -> bytes:
         server, media_id = split_mxc(mxc)
         path = f"{quote(server, safe='')}/{quote(media_id, safe='')}"
         try:
-            return await self.request("GET", f"/_matrix/client/v1/media/download/{path}", raw=True)
+            return await self.request("GET", f"/_matrix/client/v1/media/download/{path}", raw=True, attempts=attempts)
         except MatrixError as e:
             if e.status not in (400, 404, 405):
                 raise
-        return await self.request("GET", f"/_matrix/media/v3/download/{path}", raw=True)
+        return await self.request("GET", f"/_matrix/media/v3/download/{path}", raw=True, attempts=attempts)
 
 
 def as_dict_or_list(value):

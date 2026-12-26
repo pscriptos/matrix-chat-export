@@ -16,6 +16,7 @@ class FakeMatrix:
         self.rooms: dict[str, list[dict]] = {}
         self.state: dict[str, list[dict]] = {}
         self.media: dict[str, bytes] = {}
+        self.broken_media: set[str] = set()
         self.fail_from_page: int | None = None
         self.expire_from_page: int | None = None
         self.empty_first_page = False
@@ -127,6 +128,8 @@ class FakeMatrix:
 
     async def download(self, request):
         self._auth(request)
+        if request.match_info["id"] in self.broken_media:
+            return web.json_response({"errcode": "M_UNKNOWN", "error": "Failed to fetch remote media"}, status=502)
         data = self.media.get(request.match_info["id"])
         if data is None:
             return web.json_response({"errcode": "M_NOT_FOUND"}, status=404)

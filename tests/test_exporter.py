@@ -259,3 +259,17 @@ async def test_unreadable_new_messages_need_attention_only_once(exporter, matrix
     assert any(e.get("attention") for e in await run(exporter))
     log = await run(exporter)
     assert not any(e.get("attention") for e in log) and any("nicht lesbar" in e["message"] for e in log)
+
+
+async def test_unreachable_media_alarms_once_and_is_still_retried(exporter, matrix):
+    matrix.broken_media, matrix.media = {"fremd"}, {"fremd": b"x"}
+    matrix.rooms[ROOM] = [image_event(1, "fremd")]
+    assert [e["message"] for e in await run(exporter) if e.get("attention")]
+    calls = matrix.count("/fremd")
+    log = await run(exporter)
+    assert matrix.count("/fremd") == calls + 1 and not any(e.get("attention") for e in log)
+    assert any("konnten nicht geladen" in e["message"] for e in log)
+    matrix.broken_media = set()
+    await run(exporter)
+    assert (exporter.storage.room_dir(NAME) / "media" / "fremd.png").exists()
+    assert state(exporter)["failed_media"] == {}

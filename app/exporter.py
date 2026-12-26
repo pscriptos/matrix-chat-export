@@ -175,6 +175,10 @@ class Exporter:
     async def _load_media(self, events: list[dict], media_dir: Path, state: dict,
                           stop: asyncio.Event) -> AsyncGenerator[dict, None]:
         missing: dict[str, float] = state.setdefault("missing_media", {})
+        # Failed before, mostly files on other servers that no longer answer. They are tried
+        # again every time, but only once and without raising the alarm again.
+        failed: dict[str, float] = state.setdefault("failed_media", {})
+        new_failures = 0
         now = time.time()
         present = {p.name for p in media_dir.iterdir()}
         wanted = {}
@@ -192,30 +196,39 @@ class Exporter:
         limit = asyncio.Semaphore(MEDIA_PARALLEL)
         counts = {"ok": 0, "missing": 0, "failed": 0}
 
+        def failure(mxc):
+            nonlocal new_failures
+            counts["failed"] += 1
+            if mxc not in failed:
+                failed[mxc] = now
+                new_failures += 1
+
         async def load(name, ref):
             async with limit:
                 try:
-                    data = await self.session.download(ref.mxc)
+                    data = await self.session.download(ref.mxc, attempts=1 if ref.mxc in failed else 0)
                     if ref.file_info:
                         info = ref.file_info
                         data = await asyncio.to_thread(decrypt_attachment, data, info["key"]["k"],
                                                        info["hashes"]["sha256"], info["iv"])
                     await asyncio.to_thread(_write_file, media_dir / name, data)
                     missing.pop(ref.mxc, None)
+                    failed.pop(ref.mxc, None)
                     counts["ok"] += 1
                 except AuthExpired:
                     raise
                 except MatrixError as e:
                     if e.status == 404:
                         missing[ref.mxc] = now
+                        failed.pop(ref.mxc, None)
                         counts["missing"] += 1
                     else:
-                        counts["failed"] += 1
+                        failure(ref.mxc)
                 except OSError:
                     raise
                 except Exception as e:  # broken key data or checksum
                     logger.warning("Mediendatei nicht entschlüsselbar: %s", type(e).__name__)
-                    counts["failed"] += 1
+                    failure(ref.mxc)
 
         tasks = [asyncio.create_task(load(n, r)) for n, r in wanted.items()]
         try:
@@ -234,7 +247,7 @@ class Exporter:
             yield _log("warning", f"{counts['missing']} Medien gibt es auf dem Server nicht mehr", 90)
         if counts["failed"]:
             yield _log("warning", f"{counts['failed']} Medien konnten nicht geladen werden, "
-                                  "der nächste Export versucht es erneut", 90, attention=True)
+                                  "der nächste Export versucht es erneut", 90, attention=new_failures > 0)
 
     # --- view ---
 
