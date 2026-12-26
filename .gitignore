@@ -1,0 +1,15 @@
+# Private data: chats, tokens and keys must never be committed
+/data/
+/exports/
+/store/
+.env
+*.db
+credentials.json
+imported_keys*
+backups/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
