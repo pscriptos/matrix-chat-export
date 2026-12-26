@@ -54,8 +54,10 @@
 git clone https://git.techniverse.net/scriptos/matrix-chat-export.git
 cd matrix-chat-export
 echo "APP_PASSWORD=ein-langes-passwort" > .env
-docker compose up -d --build
+docker compose up -d
 ```
+
+Das fertige Image gibt es für `linux/amd64` und `linux/arm64`, läuft also auch auf einem Raspberry Pi mit 64-Bit-System. Selbst bauen geht auch, die Zeile dafür steht in der `docker-compose.yml`.
 
 Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar. Port und Netzwerk passt du bei Bedarf in der `docker-compose.yml` an.
 
@@ -63,7 +65,8 @@ Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar. Port und 
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 ## Konfiguration
@@ -173,7 +176,7 @@ Beispiel für Cron, am ersten Tag jedes Monats um 03:15 Uhr. Mit `--quiet` gibt 
 
 1. **Sichere zuerst den Ordner `data`.** Er kann Nachrichten und Medien enthalten, die es auf dem Server nicht mehr gibt.
 2. **Lege `APP_PASSWORD` in einer `.env` fest.** Die Weboberfläche ist jetzt immer mit einem Passwort geschützt.
-3. Baue den Container neu: `git pull && docker compose up -d --build`
+3. Hole die neue Version: `git pull && docker compose pull && docker compose up -d`
 
 Vorhandene Exporte bleiben erhalten und werden beim nächsten Export fortgesetzt. Alte Sitzungen und Schlüssel übernimmt die App, falls die Anmeldung abgelaufen ist, meldest du dich unter „Konto“ neu an.
 

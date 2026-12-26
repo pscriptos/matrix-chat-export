@@ -1,3 +1,7 @@
+# Builds the multi-arch Docker image (linux/amd64, linux/arm64) and pushes it to the
+# Gitea container registry - on every version tag (v*).
+# Each platform is built natively on its own runner (linux-amd64 / linux-arm64) and pushed by
+# digest only (no -amd64/-arm64 tags); a single multi-arch manifest is published afterwards.
 name: Build & Push Docker Image
 
 on:
@@ -5,34 +9,169 @@ on:
     tags:
       - 'v*'
 
+env:
+  IMAGE_NAME: matrix-chat-export
+
 jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
+  meta:
+    name: Version & registry
+    runs-on: linux-amd64
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      image: ${{ steps.meta.outputs.image }}
+      registry: ${{ steps.meta.outputs.registry }}
     steps:
-      - name: Checkout Repository
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Version aus Tag extrahieren
-        id: version
+      - name: Determine version and registry
+        id: meta
         run: |
-          VERSION=$(echo "${{ gitea.ref_name }}" | sed 's/^v//')
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          set -e
+          # v2.0.0 -> image tag 2.0.0
+          TAG="${{ github.ref_name }}"
+          TAG="${TAG#v}"
+          REGISTRY="${{ vars.REGISTRY_URL || github.server_url }}"
+          REGISTRY="${REGISTRY#https://}"
+          REGISTRY="${REGISTRY#http://}"
+          echo "Version: ${TAG}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "registry=${REGISTRY}" >> "$GITHUB_OUTPUT"
+          echo "image=${REGISTRY}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}" >> "$GITHUB_OUTPUT"
 
-      - name: Bei Registry einloggen
-        run: |
-          echo "${{ secrets.REGISTRY_TOKEN }}" | \
-          docker login git.techniverse.net \
-          --username "${{ secrets.REGISTRY_USER }}" \
-          --password-stdin
+  build-amd64:
+    name: Build amd64
+    needs: meta
+    runs-on: linux-amd64
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-      - name: Docker Image bauen
+      - name: Login to container registry
         run: |
-          docker build \
-          -t git.techniverse.net/${{ gitea.repository }}:${{ steps.version.outputs.VERSION }} \
-          -t git.techniverse.net/${{ gitea.repository }}:latest \
-          .
+          echo "${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}" | \
+            docker login "${{ needs.meta.outputs.registry }}" \
+              --username "${{ secrets.REGISTRY_USER || github.actor }}" --password-stdin
 
-      - name: Docker Image pushen
+      - name: Create buildx builder
         run: |
-          docker push git.techniverse.net/${{ gitea.repository }}:${{ steps.version.outputs.VERSION }}
-          docker push git.techniverse.net/${{ gitea.repository }}:latest
+          BUILDER="mce-${GITHUB_RUN_ID}-amd64"
+          echo "BUILDER=${BUILDER}" >> "$GITHUB_ENV"
+          docker buildx create --name "${BUILDER}" --driver docker-container
+          docker buildx inspect --bootstrap "${BUILDER}"
+
+      - name: Build & push by digest (linux/amd64)
+        id: push
+        run: |
+          IMAGE="${{ needs.meta.outputs.image }}"
+          docker buildx build \
+            --builder "${BUILDER}" \
+            --platform "linux/amd64" \
+            --pull \
+            --provenance=false \
+            --sbom=false \
+            --label org.opencontainers.image.title=matrix-chat-export \
+            --label "org.opencontainers.image.description=Exports Matrix rooms including media and encrypted messages" \
+            --label org.opencontainers.image.version="${{ needs.meta.outputs.tag }}" \
+            --label org.opencontainers.image.source="${{ github.server_url }}/${{ github.repository }}" \
+            --label org.opencontainers.image.revision="${GITHUB_SHA}" \
+            --label org.opencontainers.image.licenses=MIT \
+            --output "type=image,name=${IMAGE},push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file /tmp/mce-metadata-amd64.json \
+            .
+          DIGEST=$(jq -r '."containerimage.digest"' /tmp/mce-metadata-amd64.json)
+          if [ -z "${DIGEST}" ] || [ "${DIGEST}" = "null" ]; then
+            echo "::error::no digest in build result"
+            exit 1
+          fi
+          echo "Digest amd64: ${DIGEST}"
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Remove buildx builder
+        if: always()
+        run: docker buildx rm "${BUILDER}" || true
+
+  build-arm64:
+    name: Build arm64
+    needs: meta
+    runs-on: linux-arm64
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Login to container registry
+        run: |
+          echo "${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}" | \
+            docker login "${{ needs.meta.outputs.registry }}" \
+              --username "${{ secrets.REGISTRY_USER || github.actor }}" --password-stdin
+
+      - name: Create buildx builder
+        run: |
+          BUILDER="mce-${GITHUB_RUN_ID}-arm64"
+          echo "BUILDER=${BUILDER}" >> "$GITHUB_ENV"
+          docker buildx create --name "${BUILDER}" --driver docker-container
+          docker buildx inspect --bootstrap "${BUILDER}"
+
+      - name: Build & push by digest (linux/arm64)
+        id: push
+        run: |
+          IMAGE="${{ needs.meta.outputs.image }}"
+          docker buildx build \
+            --builder "${BUILDER}" \
+            --platform "linux/arm64" \
+            --pull \
+            --provenance=false \
+            --sbom=false \
+            --label org.opencontainers.image.title=matrix-chat-export \
+            --label "org.opencontainers.image.description=Exports Matrix rooms including media and encrypted messages" \
+            --label org.opencontainers.image.version="${{ needs.meta.outputs.tag }}" \
+            --label org.opencontainers.image.source="${{ github.server_url }}/${{ github.repository }}" \
+            --label org.opencontainers.image.revision="${GITHUB_SHA}" \
+            --label org.opencontainers.image.licenses=MIT \
+            --output "type=image,name=${IMAGE},push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file /tmp/mce-metadata-arm64.json \
+            .
+          DIGEST=$(jq -r '."containerimage.digest"' /tmp/mce-metadata-arm64.json)
+          if [ -z "${DIGEST}" ] || [ "${DIGEST}" = "null" ]; then
+            echo "::error::no digest in build result"
+            exit 1
+          fi
+          echo "Digest arm64: ${DIGEST}"
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Remove buildx builder
+        if: always()
+        run: docker buildx rm "${BUILDER}" || true
+
+  manifest:
+    name: Multi-arch manifest
+    needs: [meta, build-amd64, build-arm64]
+    runs-on: linux-amd64
+    steps:
+      - name: Login to container registry
+        run: |
+          echo "${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}" | \
+            docker login "${{ needs.meta.outputs.registry }}" \
+              --username "${{ secrets.REGISTRY_USER || github.actor }}" --password-stdin
+
+      - name: Publish latest + version tag
+        env:
+          DIGEST_AMD64: ${{ needs.build-amd64.outputs.digest }}
+          DIGEST_ARM64: ${{ needs.build-arm64.outputs.digest }}
+        run: |
+          IMAGE="${{ needs.meta.outputs.image }}"
+          TAG="${{ needs.meta.outputs.tag }}"
+          if [ -z "${DIGEST_AMD64}" ] || [ -z "${DIGEST_ARM64}" ]; then
+            echo "::error::digest missing (amd64='${DIGEST_AMD64}', arm64='${DIGEST_ARM64}')"
+            exit 1
+          fi
+          docker buildx imagetools create \
+            -t "${IMAGE}:latest" \
+            -t "${IMAGE}:${TAG}" \
+            "${IMAGE}@${DIGEST_AMD64}" \
+            "${IMAGE}@${DIGEST_ARM64}"
+          docker buildx imagetools inspect "${IMAGE}:${TAG}"

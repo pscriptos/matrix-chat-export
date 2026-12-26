@@ -1,6 +1,8 @@
 services:
   matrix-chat-export:
-    build: .
+    image: git.techniverse.net/scriptos/matrix-chat-export:latest
+    # Build it yourself instead: comment out the image line and use this one
+    # build: .
     container_name: matrix-chat-export
     restart: unless-stopped
     ports:
