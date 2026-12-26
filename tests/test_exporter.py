@@ -202,3 +202,23 @@ async def test_running_export_does_not_block_other_views(exporter, matrix):
     async for _ in running:
         pass
     await exporter.ensure_current(NAME)
+
+
+async def test_archive_keeps_what_the_retention_policy_removed(exporter, matrix):
+    """An export of version 1 is continued after the server deleted old messages and media."""
+    matrix.media |= {"alt": b"alt", "neu": b"neu"}
+    matrix.rooms[ROOM] = [text_event(1, "Ein Jahr alt"), image_event(2, "alt"), text_event(3, "Inhalt")]
+    await run(exporter)
+    d = exporter.storage.room_dir(NAME)
+    exporter.storage.save_state(d, {"room_id": ROOM, "room_name": "Alt", "last_token": "x"})
+    before = exporter.storage.load_events(d)
+
+    del matrix.media["alt"]
+    emptied = text_event(3) | {"content": {}, "unsigned": {"redacted_because": {}}}
+    matrix.rooms[ROOM] = [emptied, image_event(4, "neu")]
+    for _ in range(2):
+        assert (await run(exporter))[-1]["type"] == "done"
+        assert exporter.storage.load_events(d)[:3] == before
+        assert {p.name: p.read_bytes() for p in (d / "media").iterdir()} == {"alt.png": b"alt", "neu.png": b"neu"}
+        html = (d / "chat.html").read_text(encoding="utf-8")
+        assert all(x in html for x in ("Ein Jahr alt", "Inhalt", "alt.png", "neu.png"))
