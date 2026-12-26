@@ -268,7 +268,7 @@ async def test_unreachable_media_alarms_once_and_is_still_retried(exporter, matr
     calls = matrix.count("/fremd")
     log = await run(exporter)
     assert matrix.count("/fremd") == calls + 1 and not any(e.get("attention") for e in log)
-    assert any("konnten nicht geladen" in e["message"] for e in log)
+    assert any("1 Medium konnte nicht geladen" in e["message"] for e in log)
     matrix.broken_media = set()
     await run(exporter)
     assert (exporter.storage.room_dir(NAME) / "media" / "fremd.png").exists()

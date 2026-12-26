@@ -246,7 +246,7 @@ class Exporter:
         if counts["missing"]:
             yield _log("warning", f"{counts['missing']} Medien gibt es auf dem Server nicht mehr", 90)
         if counts["failed"]:
-            yield _log("warning", f"{counts['failed']} Medien konnten nicht geladen werden, "
+            yield _log("warning", f"{counts['failed']} {'Medium konnte' if counts['failed'] == 1 else 'Medien konnten'} nicht geladen werden, "
                                   "der nächste Export versucht es erneut", 90, attention=new_failures > 0)
 
     # --- view ---

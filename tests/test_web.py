@@ -207,6 +207,11 @@ async def test_log_keeps_every_message(user, matrix, tmp_path):
     assert [run["room_id"] for run in (await user.get("/api/log")).json()] == [other]
 
 
+async def test_log_lines_do_not_share_a_class_with_the_progress_bar(user):
+    page = (await user.get("/")).text
+    assert '"line-" + line.kind' in page and ".progress { position: absolute" in page
+
+
 async def test_damaged_log_is_no_problem(user, tmp_path):
     for content in ("kaputt", "{}", '["x", 1]'):
         (tmp_path / "store" / "export_log.json").write_text(content)
