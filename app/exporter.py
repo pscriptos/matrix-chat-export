@@ -63,6 +63,13 @@ class Exporter:
             yield _log("info", f"{len(events)} Ereignisse sind schon gespeichert", 3)
 
         room = await self.session.room_state(room_id)
+        try:
+            if count := await self.session.refresh_keys():
+                yield _log("info", f"{count} neue Schlüssel aus dem Backup geholt", 4)
+        except AuthExpired:
+            raise
+        except MatrixError as e:
+            yield _log("warning", f"Neue Schlüssel konnten nicht geholt werden: {e}", 4, keys_failed=True)
 
         # --- messages, newest first ---
         # Only a complete history may end early at known events. After an error it

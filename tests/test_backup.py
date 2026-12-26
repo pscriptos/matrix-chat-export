@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+from zoneinfo import ZoneInfo
 
 import pytest
 import vodozemac
@@ -9,7 +10,9 @@ from Crypto.Cipher import AES
 from Crypto.Util import Counter
 
 from app.backup import BASE58, BadKey, decode_recovery_key
-from app.matrix import MatrixError
+from app.exporter import Exporter
+from app.matrix import MatrixError, MatrixSession
+from app.storage import Storage
 from tests.conftest import ROOM
 from tests.fake_matrix import text_event
 
@@ -168,3 +171,81 @@ async def test_recovery_key_is_never_stored(connected, backup, tmp_path):
 def test_vector_matches_rfc7748_public_key():
     public = vodozemac.Curve25519SecretKey.from_bytes(decode_recovery_key(VECTOR)).public_key()
     assert public.to_bytes().hex() == "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
+
+
+async def export(connected, tmp_path):
+    exporter = Exporter(Storage(tmp_path / "exports"), connected, ZoneInfo("Europe/Berlin"))
+    log = [e async for e in exporter.export(ROOM)]
+    return log, exporter.storage.load_events(tmp_path / "exports" / "raum_example_org")
+
+
+async def test_export_fetches_new_keys_by_itself(connected, matrix, backup, tmp_path):
+    entry = matrix.backup_rooms
+    matrix.backup_rooms = {}
+    await connected.restore_backup(VECTOR, remember=True)
+    assert (await connected.status())["backup_remembered"] is True
+    matrix.rooms[ROOM] = [backup(text_event(1, "geheim"))]
+    _, events = await export(connected, tmp_path)
+    assert events[0]["type"] == "m.room.encrypted"
+
+    matrix.backup_rooms, matrix.backup["etag"] = entry, "2"
+    again = MatrixSession(tmp_path / "store")  # also works after a restart
+    again.restore()
+    log, events = await export(again, tmp_path)
+    assert log[-1]["type"] == "done" and events[0]["content"]["body"] == "geheim"
+    fetched = matrix.count("/room_keys/keys")
+    await export(again, tmp_path)
+    assert matrix.count("/room_keys/keys") == fetched  # unchanged backup is not loaded again
+    await again.close()
+
+
+async def test_nothing_is_remembered_without_asking(connected, matrix, backup, tmp_path):
+    await connected.restore_backup(VECTOR)
+    assert (await connected.status())["backup_remembered"] is False
+    before = matrix.count("/room_keys/")
+    await export(connected, tmp_path)
+    assert matrix.count("/room_keys/") == before
+
+
+async def test_remembered_key_is_not_the_recovery_key(connected, matrix, backup, tmp_path):
+    await connected.restore_backup(VECTOR, remember=True)
+    stored = json.loads((tmp_path / "store" / "backup_key.json").read_text())["key"]
+    assert base64.b64decode(stored) == matrix.private != VECTOR_KEY
+
+
+async def test_renewed_backup_only_warns_during_export(connected, matrix, backup, tmp_path):
+    await connected.restore_backup(VECTOR, remember=True)
+    matrix.backup["auth_data"]["public_key"] = b64(b"x" * 32)
+    matrix.rooms[ROOM] = [text_event(1)]
+    log, events = await export(connected, tmp_path)
+    assert [e["message"] for e in log if e.get("keys_failed")][0].count("erneuert") == 1
+    assert log[-1]["type"] == "done" and len(events) == 1
+
+
+async def test_failed_fetch_is_repeated(connected, matrix, backup):
+    await connected.restore_backup(VECTOR, remember=True)
+    matrix.backup["etag"] = "2"
+    rooms, matrix.backup_rooms = matrix.backup_rooms, None  # the test server answers with an empty list
+    good, connected._fetch_backup = connected._fetch_backup, None
+    with pytest.raises(TypeError):
+        await connected.refresh_keys()
+    connected._fetch_backup, matrix.backup_rooms = good, rooms
+    before = matrix.count("/room_keys/keys")
+    await connected.refresh_keys()
+    assert matrix.count("/room_keys/keys") == before + 1
+
+
+async def test_forget_on_disconnect_and_other_account(connected, matrix, backup, tmp_path):
+    file = tmp_path / "store" / "backup_key.json"
+    await connected.restore_backup(VECTOR, remember=True)
+    await connected.login_password(matrix.url, "ich", "geheim")
+    assert file.exists()  # same account
+    matrix.user = "@andere:example.org"
+    await connected.login_password(matrix.url, "andere", "geheim")
+    assert not file.exists()
+
+    matrix.user = "@ich:example.org"
+    await connected.login_password(matrix.url, "ich", "geheim")
+    await connected.restore_backup(VECTOR, remember=True)
+    await connected.disconnect()
+    assert not file.exists()

@@ -1,6 +1,7 @@
 """Matrix account: login, stored session, encryption keys and HTTP requests."""
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -35,6 +36,10 @@ class MatrixError(Exception):
         self.status = status
 
 
+class BackupChanged(MatrixError):
+    """The key opens no current backup."""
+
+
 class AuthExpired(MatrixError):
     def __init__(self):
         super().__init__("Die Matrix-Anmeldung ist abgelaufen. Bitte neu verbinden.", 401)
@@ -57,6 +62,7 @@ class MatrixSession:
         self.nio_store.mkdir(parents=True, exist_ok=True)
         self.credentials_file = self.store / "credentials.json"
         self.device_file = self.store / "last_device.json"
+        self.backup_file = self.store / "backup_key.json"
         self.credentials: dict | None = None
         self.olm: Olm | None = None
         self.key_count = 0  # cached, the store itself changes while decrypting in a thread
@@ -64,6 +70,7 @@ class MatrixSession:
         self._http: aiohttp.ClientSession | None = None
         self._status: tuple[str, float] = ("none", 0.0)
         self._key_lock = asyncio.Lock()
+        self._backup_seen: tuple | None = None  # state of the backup after the last complete fetch
 
     @property
     def user_id(self) -> str:
@@ -153,6 +160,7 @@ class MatrixSession:
         olm = self._load_olm(creds["user_id"], creds["device_id"])
         self._close_olm(self.olm)
         self.olm, self.credentials = olm, creds
+        self._backup_seen = None
         self.key_count = sum(1 for _ in olm.inbound_group_store)
         self._status = ("unknown", 0.0)
 
@@ -173,6 +181,8 @@ class MatrixSession:
         creds = {"homeserver": homeserver, "user_id": user_id, "device_id": device_id,
                  "access_token": token, "own_login": own_login}
         self._open(creds)
+        if not self.backup_remembered:
+            self.forget_backup()  # belongs to another account
         atomic_write(self.credentials_file, [json.dumps(creds, indent=2)])
         self._status = ("connected", time.monotonic())
         return await self.status()
@@ -257,6 +267,7 @@ class MatrixSession:
                 except MatrixError as e:
                     logger.info("Abmelden am Matrix-Server nicht möglich: %s", e)
         self.credentials_file.unlink(missing_ok=True)
+        self.forget_backup()
         self._close_olm(self.olm)
         self.olm = self.credentials = None
         self._status = ("none", 0.0)
@@ -273,10 +284,11 @@ class MatrixSession:
             except MatrixError:
                 self._status = ("unreachable", time.monotonic())
         if not self.credentials:
-            return {"status": "none", **self._remembered(), "keys": 0}
+            return {"status": "none", **self._remembered(), "keys": 0, "backup_remembered": False}
         return {"status": self._status[0], "user_id": self.user_id,
                 "homeserver": self.credentials["homeserver"],
-                "keys": self.key_count}
+                "keys": self.key_count, "backup_remembered": self.backup_remembered,
+                "own_login": bool(self.credentials.get("own_login"))}
 
     def _remembered(self) -> dict:
         try:
@@ -311,8 +323,12 @@ class MatrixSession:
                 return {}
             raise
 
-    async def restore_backup(self, recovery_key: str) -> dict:
-        """Fetch all keys from the backup on the server. The recovery key is not stored."""
+    async def restore_backup(self, recovery_key: str, remember: bool = False) -> dict:
+        """Fetch all keys from the backup on the server.
+
+        The recovery key itself is never stored, it opens more than the messages. On
+        request the key of the message backup is kept, so that exports can fetch new keys.
+        """
         if not self.olm:
             raise MatrixError("Nicht mit Matrix verbunden")
         try:
@@ -321,30 +337,77 @@ class MatrixSession:
             raise MatrixError("Der Schlüssel ist unvollständig oder enthält einen Tippfehler. "
                               "Er beginnt mit „Es“ und besteht meist aus 12 Vierergruppen.") from None
         async with self._key_lock:
-            version = await self._get_optional(f"{API}/room_keys/version")
-            if version.get("algorithm") != backup.BACKUP_ALGORITHM or not version.get("version"):
-                raise MatrixError("Auf deinem Matrix-Server liegt kein Schlüssel-Backup. "
-                                  "Du kannst es in Element in den Einstellungen einschalten.")
+            version = await self._backup_version()
             private_key = await self._backup_key(key, version)
-            data = as_dict(await self.request("GET", f"{API}/room_keys/keys",
-                                              params={"version": str(version["version"])}))
-            entries, failed = await asyncio.to_thread(backup.decrypt_sessions, private_key, data.get("rooms"))
+            result = await self._fetch_backup(private_key, version)
+            if remember:
+                atomic_write(self.backup_file, [json.dumps({
+                    "homeserver": self.credentials["homeserver"], "user_id": self.user_id,
+                    "key": base64.b64encode(private_key).decode()})])
+        return result
 
-            def convert() -> list:
-                return [Olm._import_group_session(e["session_key"], e["ed25519"], e["sender_key"], e["room_id"],
-                                                  e["chain"]) for e in entries]
-            converted = await asyncio.to_thread(convert)
-            sessions = [s for s in converted if s]
-            imported = await self._save_sessions(sessions)
-        logger.info("Schlüssel-Backup: %d neu, %d gesamt, %d nicht lesbar", imported, len(converted) + failed,
-                    failed + len(converted) - len(sessions))
-        return {"imported": imported, "total": len(converted) + failed,
-                "failed": failed + len(converted) - len(sessions)}
+    def _remembered_backup_key(self) -> bytes | None:
+        try:
+            data = json.loads(self.backup_file.read_text(encoding="utf-8"))
+            if self.credentials and all(data[k] == self.credentials[k] for k in ("homeserver", "user_id")):
+                key = base64.b64decode(data["key"], validate=True)
+                return key if len(key) == 32 else None
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return None
+
+    @property
+    def backup_remembered(self) -> bool:
+        return self._remembered_backup_key() is not None
+
+    def forget_backup(self) -> None:
+        self.backup_file.unlink(missing_ok=True)
+
+    async def refresh_keys(self) -> int:
+        """Fetch new keys with the remembered backup key. Does nothing if the backup is unchanged."""
+        key = self._remembered_backup_key()
+        if not self.olm or key is None:
+            return 0
+        async with self._key_lock:
+            version = await self._backup_version()
+            if not backup.opens_backup(key, version):
+                raise BackupChanged("Das Schlüssel-Backup deines Kontos wurde erneuert. Bitte gib in den Einstellungen "
+                                    "deinen aktuellen Wiederherstellungsschlüssel ein.")
+            if self._backup_state(version) == self._backup_seen:
+                return 0
+            return (await self._fetch_backup(key, version))["imported"]
+
+    @staticmethod
+    def _backup_state(version: dict) -> tuple | None:
+        return (str(version["version"]), version["etag"]) if version.get("etag") is not None else None
+
+    async def _backup_version(self) -> dict:
+        version = await self._get_optional(f"{API}/room_keys/version")
+        if version.get("algorithm") != backup.BACKUP_ALGORITHM or not version.get("version"):
+            raise MatrixError("Auf deinem Matrix-Server liegt kein Schlüssel-Backup. "
+                              "Du kannst es in Element in den Einstellungen einschalten.")
+        return version
+
+    async def _fetch_backup(self, private_key: bytes, version: dict) -> dict:
+        data = as_dict(await self.request("GET", f"{API}/room_keys/keys",
+                                          params={"version": str(version["version"])}))
+        entries, failed = await asyncio.to_thread(backup.decrypt_sessions, private_key, data.get("rooms"))
+
+        def convert() -> list:
+            return [Olm._import_group_session(e["session_key"], e["ed25519"], e["sender_key"], e["room_id"],
+                                              e["chain"]) for e in entries]
+        converted = await asyncio.to_thread(convert)
+        sessions = [s for s in converted if s]
+        imported = await self._save_sessions(sessions)
+        self._backup_seen = self._backup_state(version)
+        total, failed = len(converted) + failed, failed + len(converted) - len(sessions)
+        logger.info("Schlüssel-Backup: %d neu, %d gesamt, %d nicht lesbar", imported, total, failed)
+        return {"imported": imported, "total": total, "failed": failed}
 
     async def _backup_key(self, key: bytes, version: dict) -> bytes:
         if backup.opens_backup(key, version):
             return key
-        wrong = MatrixError("Dieser Schlüssel gehört nicht zum aktuellen Schlüssel-Backup deines Kontos")
+        wrong = BackupChanged("Dieser Schlüssel gehört nicht zum aktuellen Schlüssel-Backup deines Kontos")
         account = f"{API}/user/{quote(self.user_id, safe='')}/account_data/"
         encrypted = as_dict((await self._get_optional(account + backup.BACKUP_SECRET)).get("encrypted"))
         default = (await self._get_optional(account + "m.secret_storage.default_key")).get("key")
