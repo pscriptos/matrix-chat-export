@@ -4,156 +4,256 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Matrix Chat Export</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2048%2048%22%20aria-hidden%3D%22true%22%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%2223%22%20fill%3D%22%23fff%22%20stroke%3D%22%23111%22%20stroke-width%3D%22.6%22/%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%2221%22%20fill%3D%22%23254d70%22/%3E%3Cpath%20d%3D%22M4%2021a20%2020%200%200%201%2040%200c-9%2014-31%2014-40%200z%22%20fill%3D%22%2324679b%22/%3E%3Cpath%20d%3D%22M14%2013h20a3%203%200%200%201%203%203v13a3%203%200%200%201-3%203H23l-7%206v-6h-2a3%203%200%200%201-3-3V16a3%203%200%200%201%203-3z%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.6%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M24%2017v9M20%2022.500l4%204%204-4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.600%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
 <style>
 :root {
-  color-scheme: light;
-  --bg: #eef2f3; --panel: #fff; --line: #d5dee0; --ink: #14272b; --muted: #55696e;
-  --accent: #0b6b62; --accent-ink: #fff; --soft: #dcebe9; --saved: #2a8f84; --open: #c77700; --open-text: #9a5b00;
-  --gone: #b9c6ca; --bad: #b3261e;
+  color-scheme: light dark;
+  --bg: light-dark(#f4f5f9, #0d0f15); --surface: light-dark(#fff, #161922); --surface-2: light-dark(#f0f1f6, #1e2230);
+  --border: light-dark(#e2e4ec, #272c3b); --text: light-dark(#171a26, #e8eaf2); --dim: light-dark(#636a7e, #9298ac);
+  --accent: light-dark(#4f5bd5, #7c87ff); --accent-ink: light-dark(#fff, #0d0f15); --accent-soft: light-dark(rgb(79 91 213 / .12), rgb(124 135 255 / .16));
+  --ok: light-dark(#0f8a5f, #35d39b); --warn: light-dark(#a66300, #f4b740); --err: light-dark(#cc2f3d, #ff7078);
+  --gone: light-dark(#c3c8d6, #434a5e); --radius: 14px;
 }
-:root[data-theme=dark] {
-  color-scheme: dark;
-  --bg: #0e1719; --panel: #152124; --line: #27373b; --ink: #e3ecec; --muted: #93a7ab;
-  --accent: #4fc3b4; --accent-ink: #06211e; --soft: #1c3533; --saved: #3fa99b; --open: #f0a93b; --open-text: #f0a93b;
-  --gone: #435559; --bad: #ff8a80;
-}
-* { box-sizing: border-box; margin: 0; }
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
+body { font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px 64px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 14px; min-height: 36px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 550; cursor: pointer; white-space: nowrap; text-decoration: none; }
+.btn:hover { background: var(--surface-2); text-decoration: none; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+input, select { width: 100%; min-height: 38px; padding: 8px 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font: inherit; }
+input:focus, select:focus { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
+.field { display: flex; flex-direction: column; gap: 5px; font-size: .8rem; font-weight: 550; color: var(--dim); }
+.field input, .field select { font-size: .9rem; font-weight: 400; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+i[data-icon] { display: inline-flex; flex: none; }
+i[data-icon] svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-header { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
-.account { margin-left: auto; color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 8px; }
-.account::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gone); }
-.account.ok::before { background: var(--saved); }
-.account.bad::before { background: var(--bad); }
+.shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+.sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 24px; padding: 20px 14px; background: var(--surface); border-right: 1px solid var(--border); }
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 4px; color: var(--text); font-weight: 650; font-size: .95rem; white-space: nowrap; }
+.brand:hover { text-decoration: none; }
+.logo { width: 28px; height: 28px; flex: none; }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; color: var(--dim); font-weight: 500; }
+.nav a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+.nav a.active { background: var(--accent-soft); color: var(--accent); }
+#theme-button { justify-content: flex-start; padding-inline: 8px; }
+.sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.account { display: flex; align-items: center; gap: 9px; padding: 0 8px; font-size: .8rem; color: var(--dim); overflow-wrap: anywhere; }
+.account::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--gone); }
+.account.ok::before { background: var(--ok); }
+.account.bad::before { background: var(--err); }
+.credits { font-size: .75rem; color: var(--dim); padding: 0 8px; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--panel); color: inherit; text-decoration: none; border-radius: 8px; padding: 8px 14px; min-height: 40px; white-space: nowrap; }
-.btn:hover { border-color: var(--accent); }
-.btn:disabled { opacity: .55; cursor: default; }
-.btn.main { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--panel); font-weight: 600; }
-.btn.quiet { background: none; border-color: transparent; color: var(--muted); padding: 8px 10px; }
-.btn.quiet:hover { color: var(--ink); background: var(--soft); }
+.main { width: 100%; max-width: 1080px; margin: 0 auto; padding: 24px 28px 48px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; min-height: 36px; }
+.topbar h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; }
+.view { display: none; }
+.view.active { display: block; }
+.section { font-size: .95rem; font-weight: 650; margin: 26px 0 10px; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; }
+.btn.danger { color: var(--err); }
+.btn.danger.solid { background: var(--err); border-color: var(--err); color: light-dark(#fff, #0d0f15); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--dim); }
+.btn.ghost:hover { background: var(--surface-2); color: var(--text); }
+.btn.icon { padding: 0; width: 36px; }
 
-.top { display: flex; align-items: end; gap: 24px; padding: 22px 0 26px; flex-wrap: wrap; }
-.top > div { flex: 1 1 420px; }
-h1 { font-size: 30px; line-height: 1.2; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
-.top p { color: var(--muted); margin-top: 6px; max-width: 62ch; }
-.top p.warn { color: var(--open-text); }
-.top .btn { padding: 11px 20px; }
+.tile, .list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.card, .tile, .list { box-shadow: 0 1px 2px light-dark(rgb(20 24 45 / .06), transparent), 0 4px 16px light-dark(rgb(20 24 45 / .04), transparent); }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tile { padding: 14px 16px; min-width: 0; container-type: inline-size; }
+.tile-label, .tile-value, .tile-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-label { color: var(--dim); font-size: clamp(.68rem, 7.4cqi, .8rem); font-weight: 550; line-height: 20px; }
+.tile-label i { vertical-align: -4px; margin-right: 6px; }
+.tile-value { font-size: clamp(1rem, 12cqi, 1.35rem); font-weight: 700; margin-top: 6px; line-height: 30px; font-variant-numeric: tabular-nums; }
+.tile-sub { color: var(--dim); font-size: .8rem; line-height: 20px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
 
-.bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-input[type=search], .field { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; }
-.bar input { flex: 1; min-width: 200px; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
-.seg button { border: 0; background: none; padding: 9px 14px; color: var(--muted); }
-.seg button:focus-visible { outline-offset: -2px; }
-.seg button[aria-pressed=true] { background: var(--soft); color: var(--ink); font-weight: 600; }
+.card.live { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); padding: 12px 16px 16px; position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px 20px; }
+.live-name { flex: 1; min-width: 0; }
+.live-title { display: flex; align-items: center; gap: 10px; font-weight: 650; }
+.live-title span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live p { color: var(--dim); font-size: .85rem; padding-left: 20px; font-variant-numeric: tabular-nums; }
+.dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--accent); }
+.running .dot { animation: pulse 1.6s ease-in-out infinite; }
+.waiting .dot { background: var(--gone); }
+@keyframes pulse { 50% { opacity: .3; } }
+.progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--surface-2); }
+.progress span { display: block; height: 100%; background: var(--accent); transition: width .35s; }
 
-.list { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-.chat { display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(220px, 1.5fr) auto; gap: 8px 26px; align-items: center; padding: 16px 18px; position: relative; }
-.chat + .chat, .room + .room { border-top: 1px solid var(--line); }
-.who { min-width: 0; }
-.name { font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.star { border: 0; background: none; padding: 0 6px 0 2px; font-size: 16px; color: var(--gone); }
-.star:focus-visible { outline-offset: -2px; }
+.list { overflow: hidden; container-type: inline-size; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) 100px 80px 130px; gap: 12px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--border); color: inherit; }
+.item:first-child { border-top: 0; }
+a.item:hover { background: var(--surface-2); text-decoration: none; }
+a.item:focus-visible { outline-offset: -2px; }
+.item-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.item-title b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.num { color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; font-size: .85rem; }
+.item.room { grid-template-columns: minmax(0, 1fr) auto auto; padding-block: 8px; }
+@container (max-width: 640px) {
+  .item:not(.room) { grid-template-columns: auto auto 1fr; gap: 2px 14px; }
+  .item:not(.room) .item-title { grid-column: 1 / -1; }
+  .item:not(.room) .num { text-align: left; }
+  .item:not(.room) .num:last-child { text-align: right; }
+}
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 20px; font-size: .72rem; font-weight: 600; white-space: nowrap; background: var(--surface-2); color: var(--dim); }
+.badge.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.badge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.badge.err { color: var(--err); background: color-mix(in srgb, var(--err) 13%, transparent); }
+.badge.accent { color: var(--accent); background: var(--accent-soft); }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 16px; color: var(--dim); text-align: center; border: 1px dashed var(--border); border-radius: var(--radius); }
+.empty i[data-icon] svg { width: 28px; height: 28px; }
+.empty .btn i[data-icon] svg { width: 18px; height: 18px; }
+.note { display: flex; gap: 10px; align-items: center; background: var(--accent-soft); padding: 9px 14px; border-radius: 10px; margin-bottom: 12px; }
+.note.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.note span { flex: 1; }
+
+.chat { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(220px, 1.35fr); gap: 14px 28px; align-items: center; }
+.chat h3 { font-size: 1rem; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.chat h3 b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat h3 .badge { margin-left: 4px; }
+.star { border: 0; background: none; color: var(--gone); cursor: pointer; padding: 2px; margin-left: -4px; display: inline-flex; border-radius: 6px; }
 .star[aria-pressed=true] { color: var(--accent); }
-.meta { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.meta b { color: var(--open-text); font-weight: 600; }
-
-.strip { display: flex; align-items: end; gap: 2px; height: 34px; }
-.strip i { flex: 1; min-width: 1px; border-radius: 1.5px 1.5px 0 0; background: var(--saved); }
-.strip i.open { background: var(--open); }
-.strip i.gone { background: var(--gone); }
-.years { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 3px; }
-.actions { display: flex; gap: 6px; justify-content: end; grid-column: 3; }
-.progress { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.track { flex: 1; min-width: 60px; height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
-.track span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .35s; }
-.result { grid-column: 1 / -1; font-size: 13.5px; color: var(--open-text); }
-.result.error { color: var(--bad); }
-
-.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 12px 2px 0; color: var(--muted); font-size: 13px; }
-.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; background: var(--saved); }
-.legend .open::before { background: var(--open); }
+.star[aria-pressed=true] svg { fill: currentColor; }
+.dim { color: var(--dim); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.strip { display: flex; align-items: end; gap: 2px; height: 36px; }
+.strip > i { flex: 1; min-width: 1px; border-radius: 2px 2px 0 0; background: var(--accent); }
+.strip > i.open { background: var(--warn); }
+.strip > i.gone { background: var(--gone); }
+.years { display: flex; justify-content: space-between; color: var(--dim); font-size: .75rem; margin-top: 3px; }
+.entry-foot { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.spacer { flex: 1; }
+.result { grid-column: 1 / -1; color: var(--warn); font-size: .85rem; }
+.result.error { color: var(--err); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 14px; color: var(--dim); font-size: .8rem; }
+.legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px; background: var(--accent); }
+.legend .open::before { background: var(--warn); }
 .legend .gone::before { background: var(--gone); }
 
-menu { position: absolute; right: 18px; top: 60px; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; min-width: 210px; box-shadow: 0 8px 24px rgb(0 0 0 / .16); }
-menu > * { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 6px; padding: 9px 12px; color: inherit; text-decoration: none; }
-menu > *:hover { background: var(--soft); }
-menu .del { color: var(--bad); }
+.toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.toolbar input { flex: 1; width: auto; min-width: 200px; }
+.segmented { display: inline-flex; align-self: flex-start; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: 11px; }
+.segmented button { border: 0; background: none; color: var(--dim); font: inherit; font-weight: 550; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.segmented button[aria-pressed=true] { background: light-dark(#fff, #313850); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
 
-h2 { font-size: 18px; margin: 38px 0 4px; }
-.hint { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
-.room { display: flex; align-items: center; gap: 14px; padding: 11px 18px; }
-.room strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room .meta { margin-left: auto; white-space: nowrap; }
-.none { padding: 22px 18px; color: var(--muted); }
-
-dialog { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 24px; }
-dialog::backdrop { background: rgb(8 18 20 / .5); }
-dialog h2 { margin: 0; font-size: 20px; }
-dialog h3 { font-size: 15px; margin: 28px 0 6px; }
-dialog p { color: var(--muted); font-size: 14px; margin-bottom: 10px; overflow-wrap: anywhere; }
-dialog label { display: block; font-size: 13.5px; color: var(--muted); margin-bottom: 10px; }
-dialog .field { display: block; width: 100%; background: var(--bg); color: var(--ink); margin-top: 3px; }
-dialog label.check { display: flex; gap: 10px; align-items: baseline; color: var(--ink); }
-dialog details { margin-top: 14px; }
-dialog summary { cursor: pointer; color: var(--muted); font-size: 14px; margin-bottom: 10px; }
-#settings { margin: 0 0 0 auto; height: 100dvh; max-height: none; width: min(460px, 100vw); max-width: none; border-width: 0 0 0 1px; }
-#connect, #remove { margin: auto; width: min(460px, calc(100vw - 28px)); border-radius: 12px; }
-.row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
-.buttons { display: flex; gap: 8px; flex-wrap: wrap; }
-.msg { min-height: 0; font-size: 14px; margin: 10px 0 0; color: var(--accent); }
-.msg.error { color: var(--bad); }
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+.settings .card, .settings form { display: flex; flex-direction: column; gap: 12px; }
+.settings .wide { grid-column: 1 / -1; }
+.settings h3 { font-size: .95rem; display: flex; align-items: center; gap: 8px; }
+.settings h3 .badge { margin-left: auto; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 550; position: relative; }
+.switch input { position: absolute; opacity: 0; width: 1px; min-height: 1px; }
+.switch span { width: 36px; height: 20px; border-radius: 10px; background: var(--gone); position: relative; transition: background .15s; flex: none; }
+.switch span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+input[type=checkbox] { accent-color: var(--accent); }
+.check input { width: 16px; min-height: 16px; flex: none; }
+summary { cursor: pointer; color: var(--dim); font-weight: 550; }
+details form { margin-top: 12px; }
+code { display: block; background: var(--surface-2); border-radius: 10px; padding: 11px 14px; font: 13px/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.msg { font-size: .85rem; color: var(--ok); }
+.msg.error { color: var(--err); }
 .msg:empty { display: none; }
-code { display: block; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 13px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 
-@media (max-width: 760px) {
-  .wrap { padding: 0 14px 48px; }
-  .account span { display: none; }
-  h1 { font-size: 24px; }
-  .top .btn { width: 100%; }
-  .chat { grid-template-columns: minmax(0, 1fr); padding: 16px 14px; }
-  .actions { grid-column: auto; }
-  .actions .btn:not(.quiet) { flex: 1; }
-  .bar .seg { width: 100%; } .bar .seg button { flex: 1; }
-  .room { padding: 11px 14px; }
+dialog { margin: auto; width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 32px); border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); overflow: auto; }
+dialog::backdrop { background: rgb(10 12 20 / .55); backdrop-filter: blur(3px); }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 6px 20px; }
+.dlg-head h2 { font-size: 1.1rem; }
+.dlg-body, .dlg-body form { display: flex; flex-direction: column; gap: 14px; }
+.dlg-body { padding: 12px 20px 20px; }
+.dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
+#toasts { position: fixed; inset: auto 16px 16px auto; border: 0; background: none; flex-direction: column; gap: 8px; max-width: min(380px, calc(100% - 32px)); overflow: visible; }
+#toasts:popover-open { display: flex; }
+.toast { padding: 11px 16px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--ok); box-shadow: 0 8px 28px rgb(0 0 0 / .25); }
+.toast.error { border-left-color: var(--err); }
+
+@media (min-width: 761px) {
+  .nav-collapsed .shell { grid-template-columns: 64px minmax(0, 1fr); }
+  .nav-collapsed .sidebar { padding-inline: 10px; }
+  .nav-collapsed :is(.brand, .credits, .nav span, #theme-button span, .account span) { display: none; }
+  .nav-collapsed .sidebar-head { justify-content: center; }
+  .nav-collapsed .nav a { justify-content: center; padding-inline: 0; height: 42px; }
+  .nav-collapsed :is(.account, #theme-button) { justify-content: center; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 760px) {
+  .shell { display: block; }
+  .sidebar { position: fixed; inset: auto 0 0 0; height: auto; z-index: 20; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--border); }
+  .sidebar-head, .sidebar-foot { display: none; }
+  .nav { flex-direction: row; }
+  .nav a { flex: 1; flex-direction: column; gap: 2px; padding: 6px 0; font-size: .62rem; min-width: 0; }
+  .main { padding: 14px 12px 90px; }
+  .topbar h1 { font-size: 1.25rem; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .tiles .tile:nth-child(2) { grid-column: 1 / -1; order: -1; }
+  .settings, .chat { grid-template-columns: minmax(0, 1fr); }
+  .entry-foot .btn:not(.ghost) i { display: none; }
+  .toolbar .segmented { width: 100%; }
+  .toolbar .segmented button { flex: 1; }
+  #toasts { inset: auto 16px 80px auto; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <strong>Matrix Chat Export</strong>
-    <div class="account" id="account"><span></span></div>
-    <button class="btn quiet" id="open-settings">Einstellungen</button>
-  </header>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <a class="brand" href="#overview"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#fff" stroke="#111" stroke-width=".6"/><circle cx="24" cy="24" r="21" fill="#254d70"/><path d="M4 21a20 20 0 0 1 40 0c-9 14-31 14-40 0z" fill="#24679b"/><path d="M14 13h20a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H23l-7 6v-6h-2a3 3 0 0 1-3-3V16a3 3 0 0 1 3-3z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M24 17v9M20 22.500l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Chat Export</span></a>
+      <button class="btn icon ghost" id="nav-toggle" aria-label="Menü ein- oder ausklappen" title="Menü ein- oder ausklappen"><i data-icon="menu"></i></button>
+    </div>
+    <nav class="nav" id="nav" aria-label="Bereiche">
+      <a href="#overview" title="Übersicht"><i data-icon="home"></i><span>Übersicht</span></a>
+      <a href="#chats" title="Chats"><i data-icon="chat"></i><span>Chats</span></a>
+      <a href="#rooms" title="Räume"><i data-icon="plus"></i><span>Räume</span></a>
+      <a href="#auto" title="Automatik"><i data-icon="clock"></i><span>Automatik</span></a>
+      <a href="#account" title="Konto"><i data-icon="user"></i><span>Konto</span></a>
+      <a href="#settings" title="Einstellungen"><i data-icon="sliders"></i><span>Einstellungen</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="account" id="account-state"><span></span></div>
+      <button class="btn ghost" id="theme-button"></button>
+      <p class="credits">Matrix Chat Export<br>© <a href="https://www.patrick-asmus.de" target="_blank" rel="noopener">Patrick Asmus</a> ·
+        <a href="https://git.techniverse.net/scriptos/matrix-chat-export" target="_blank" rel="noopener">Source</a></p>
+    </div>
+  </aside>
 
-  <main>
-    <section class="top">
-      <div>
-        <h1 id="headline">Lade deine Chats …</h1>
-        <p id="subline"></p>
-      </div>
-      <button class="btn main" id="main-action" hidden></button>
+  <main class="main">
+    <header class="topbar">
+      <h1 id="title">Übersicht</h1>
+      <button class="btn primary" id="main-action" hidden></button>
+    </header>
+    <div id="notice"></div>
+
+    <section class="view" id="view-overview">
+      <div class="tiles" id="tiles"></div>
+      <h2 class="section">Läuft gerade</h2>
+      <div class="stack" id="running"></div>
+      <div class="section-head"><h2 class="section">Deine Chats</h2><a href="#chats">Alle ansehen</a></div>
+      <div id="recent"></div>
     </section>
 
-    <section id="saved" hidden>
-      <div class="bar">
-        <input type="search" id="search" placeholder="Chat suchen" aria-label="Chat suchen">
-        <div class="seg" id="filter">
+    <section class="view" id="view-chats">
+      <div class="toolbar">
+        <input type="search" id="search" placeholder="Chats durchsuchen …" aria-label="Chats durchsuchen">
+        <div class="segmented" id="filter">
           <button aria-pressed="true" data-value="all">Alle</button>
           <button aria-pressed="false" data-value="open">Mit Neuem</button>
           <button aria-pressed="false" data-value="fav">Favoriten</button>
         </div>
       </div>
-      <div class="list" id="chats"></div>
+      <div class="stack" id="chats"></div>
       <div class="legend">
         <span>gesichert</span>
         <span class="open">neu, noch nicht gesichert</span>
@@ -161,121 +261,139 @@ code { display: block; background: var(--bg); border: 1px solid var(--line); bor
       </div>
     </section>
 
-    <section id="more" hidden>
-      <h2>Weitere Räume sichern</h2>
-      <p class="hint" id="rooms-hint">Einmal gesichert, stehen sie danach oben in deiner Liste.</p>
-      <div class="bar">
-        <input type="search" id="room-search" placeholder="Raum suchen" aria-label="Raum suchen" hidden>
-        <button class="btn" id="load-rooms">Räume laden</button>
+    <section class="view" id="view-rooms">
+      <div class="toolbar">
+        <input type="search" id="room-search" placeholder="Räume durchsuchen …" aria-label="Räume durchsuchen">
+        <button class="btn" id="load-rooms"><i data-icon="refresh"></i>Neu laden</button>
       </div>
-      <div class="list" id="rooms" hidden></div>
+      <p class="dim" id="rooms-hint" role="status"></p>
+      <div id="rooms"></div>
+    </section>
+
+    <section class="view" id="view-auto">
+      <div class="settings">
+        <div class="card"><h3>1. Eigene Anmeldung <span class="badge" id="auto-login"></span></h3>
+          <p class="dim" id="auto-login-text"></p></div>
+        <div class="card"><h3>2. Schlüssel gemerkt <span class="badge" id="auto-keys"></span></h3>
+          <p class="dim" id="auto-keys-text"></p></div>
+        <div class="card wide"><h3>3. Befehl für die Aufgabenplanung</h3>
+          <p class="dim">Sichert alle Chats aus deiner Liste und meldet sich nur bei Problemen:</p>
+          <code>docker exec matrix-chat-export mce export --all --quiet</code>
+          <p class="dim">Als Cronjob, zum Beispiel am ersten Tag jedes Monats um 03:15 Uhr:</p>
+          <code>15 3 1 * * docker exec matrix-chat-export mce export --all --quiet</code>
+          <p class="dim">Löscht dein Server Medien nach einer Frist, dann sichere deutlich öfter als diese Frist.</p></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-account">
+      <div class="settings">
+        <div class="stack"><div class="card"><h3><i data-icon="user"></i>Matrix-Konto</h3>
+          <p id="account-text"></p>
+          <div class="row"><button class="btn" id="open-connect">Anmelden</button><button class="btn danger" id="disconnect">Trennen</button></div></div>
+        <div class="card"><h3>Diese App</h3>
+          <div class="row"><button class="btn" id="logout">Aus der App abmelden</button></div></div></div>
+        <div class="card" id="key-section"><h3><i data-icon="lock"></i>Verschlüsselte Nachrichten</h3>
+          <p class="dim" id="keys-text"></p>
+          <form id="restore">
+            <label class="field">Wiederherstellungsschlüssel (beginnt mit „Es“)
+              <input type="password" id="recovery-key" autocomplete="off"></label>
+            <label class="switch"><input type="checkbox" id="remember" checked><span></span>Für automatische Exporte merken</label>
+            <p class="dim">Gespeichert wird nur der Zugang zum Nachrichten-Backup, nicht dieser Schlüssel.</p>
+            <div class="row"><button class="btn primary">Schlüssel holen</button>
+              <button class="btn" type="button" id="forget">Zugang vergessen</button></div>
+          </form>
+          <p class="msg" id="keys-msg" role="status"></p>
+          <details><summary>Schlüsseldatei aus Element einlesen</summary>
+            <form id="import">
+              <label class="field">Datei <input type="file" id="key-file" accept=".txt"></label>
+              <label class="field">Passphrase der Datei <input type="password" id="key-passphrase" autocomplete="off"></label>
+              <div class="row"><button class="btn">Datei einlesen</button></div>
+            </form></details></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-settings">
+      <div class="settings">
+        <div class="card"><h3><i data-icon="trash"></i>Löschfrist deines Servers</h3>
+          <p class="dim">Damit warnt dich die App, bevor ungesicherte Medien verschwinden.</p>
+          <select id="media-days" aria-label="Löschfrist">
+            <option value="0">Keine Löschfrist</option>
+            <option value="30">Medien nach 30 Tagen</option>
+            <option value="90">Medien nach 3 Monaten</option>
+            <option value="180">Medien nach 6 Monaten</option>
+            <option value="365">Medien nach 1 Jahr</option>
+            <option value="730">Medien nach 2 Jahren</option>
+          </select></div>
+        <div class="card"><h3><i data-icon="contrast"></i>Design</h3>
+          <div class="segmented" id="theme">
+            <button data-value="auto" aria-pressed="true">Automatisch</button>
+            <button data-value="light" aria-pressed="false">Hell</button>
+            <button data-value="dark" aria-pressed="false">Dunkel</button>
+          </div></div>
+      </div>
     </section>
   </main>
 </div>
 
-<dialog id="settings" aria-labelledby="settings-title">
-  <div class="row"><h2 id="settings-title">Einstellungen</h2><button class="btn quiet" data-close>Schließen</button></div>
-
-  <h3>Matrix-Konto</h3>
-  <p id="account-text"></p>
-  <div class="buttons">
-    <button class="btn" id="open-connect">Anmelden</button>
-    <button class="btn quiet" id="disconnect">Trennen</button>
-  </div>
-  <p class="msg error" id="account-msg" role="alert"></p>
-
-  <div id="key-section">
-    <h3>Verschlüsselte Nachrichten</h3>
-    <p id="keys-text"></p>
-    <form id="restore">
-      <label>Wiederherstellungsschlüssel (beginnt mit „Es“)
-        <input class="field" type="password" id="recovery-key" autocomplete="off"></label>
-      <label class="check"><input type="checkbox" id="remember" checked>
-        <span>Für automatische Exporte merken. Gespeichert wird nur der Zugang zum Nachrichten-Backup, nicht dieser Schlüssel.</span></label>
-      <div class="buttons">
-        <button class="btn">Schlüssel holen</button>
-        <button class="btn quiet" type="button" id="forget">Gespeicherten Zugang vergessen</button>
-      </div>
-    </form>
-    <p class="msg" id="keys-msg" role="status"></p>
-    <details>
-      <summary>Stattdessen eine Schlüsseldatei aus Element einlesen</summary>
-      <form id="import">
-        <label>Datei <input class="field" type="file" id="key-file" accept=".txt"></label>
-        <label>Passphrase der Datei <input class="field" type="password" id="key-passphrase" autocomplete="off"></label>
-        <button class="btn">Datei einlesen</button>
-      </form>
-    </details>
-  </div>
-
-  <h3>Löschfrist deines Servers</h3>
-  <p>Damit warnt dich die App, bevor ungesicherte Medien verschwinden.</p>
-  <select class="btn" id="media-days" aria-label="Löschfrist">
-    <option value="0">Keine Löschfrist</option>
-    <option value="30">Medien nach 30 Tagen</option>
-    <option value="90">Medien nach 3 Monaten</option>
-    <option value="180">Medien nach 6 Monaten</option>
-    <option value="365">Medien nach 1 Jahr</option>
-    <option value="730">Medien nach 2 Jahren</option>
-  </select>
-
-  <h3>Automatisch sichern</h3>
-  <p id="auto-text"></p>
-  <code>docker exec matrix-chat-export mce export --all --quiet</code>
-
-  <h3>Aussehen</h3>
-  <div class="seg" id="theme">
-    <button data-value="auto" aria-pressed="true">Automatisch</button>
-    <button data-value="light" aria-pressed="false">Hell</button>
-    <button data-value="dark" aria-pressed="false">Dunkel</button>
-  </div>
-
-  <h3>Speicherplatz</h3>
-  <p id="disk"></p>
-  <button class="btn quiet" id="logout">Aus der App abmelden</button>
-</dialog>
-
 <dialog id="connect" aria-labelledby="connect-title">
-  <div class="row"><h2 id="connect-title">Mit Matrix verbinden</h2><button class="btn quiet" data-close>Schließen</button></div>
-  <form id="sso">
-    <p>Du meldest dich auf der Seite deines Matrix-Servers an. Die App bekommt eine eigene Sitzung und sieht dein Passwort nicht.</p>
-    <label>Homeserver <input class="field" id="homeserver" placeholder="https://matrix.example.org" autocomplete="url"></label>
-    <button class="btn main">Im Browser anmelden</button>
-  </form>
-  <details>
-    <summary>Andere Wege: Passwort oder Access Token</summary>
-    <form id="password-login">
-      <label>Benutzername <input class="field" id="username" autocomplete="username"></label>
-      <label>Passwort <input class="field" type="password" id="password" autocomplete="current-password"></label>
-      <button class="btn">Mit Passwort anmelden</button>
+  <div class="dlg-head"><h2 id="connect-title">Mit Matrix verbinden</h2><button class="btn icon ghost" data-close aria-label="Schließen"><i data-icon="x"></i></button></div>
+  <div class="dlg-body">
+    <form id="sso">
+      <p class="dim">Du meldest dich auf der Seite deines Matrix-Servers an. Die App bekommt eine eigene Sitzung und sieht dein Passwort nicht.</p>
+      <label class="field">Homeserver <input id="homeserver" placeholder="https://matrix.example.org" autocomplete="url"></label>
+      <button class="btn primary">Im Browser anmelden</button>
     </form>
-    <form id="token-login">
-      <h3>Access Token</h3>
-      <p>Der Token gilt nur, solange die Sitzung besteht, aus der er stammt. Für automatische Exporte ist die Anmeldung im Browser besser.</p>
-      <label>Token <input class="field" type="password" id="token" autocomplete="off"></label>
-      <button class="btn">Mit Token verbinden</button>
-    </form>
-  </details>
-  <p class="msg error" id="connect-msg" role="alert"></p>
+    <details><summary>Mit Passwort anmelden</summary>
+      <form id="password-login">
+        <label class="field">Benutzername <input id="username" autocomplete="username"></label>
+        <label class="field">Passwort <input type="password" id="password" autocomplete="current-password"></label>
+        <button class="btn">Anmelden</button>
+      </form></details>
+    <details><summary>Mit Access Token verbinden</summary>
+      <form id="token-login">
+        <p class="dim">Der Token gilt nur, solange die Sitzung besteht, aus der er stammt. Für automatische Exporte ist die Anmeldung im Browser besser.</p>
+        <label class="field">Token <input type="password" id="token" autocomplete="off"></label>
+        <button class="btn">Verbinden</button>
+      </form></details>
+    <p class="msg error" id="connect-msg" role="alert"></p>
+  </div>
 </dialog>
 
-<dialog id="remove" aria-labelledby="remove-title">
-  <h2 id="remove-title">Export löschen?</h2>
-  <p id="remove-text"></p>
-  <label class="check"><input type="checkbox" id="remove-sure"><span>Ja, diese Sicherung wirklich löschen</span></label>
-  <div class="buttons">
-    <button class="btn" data-close>Behalten</button>
-    <button class="btn danger" id="remove-go" disabled>Endgültig löschen</button>
-  </div>
-  <p class="msg error" id="remove-msg" role="alert"></p>
+<dialog id="ask" aria-labelledby="ask-title">
+  <div class="dlg-head"><h2 id="ask-title"></h2></div>
+  <div class="dlg-body"><p id="ask-text"></p>
+    <label class="check" id="ask-check"><input type="checkbox" id="ask-sure"><span>Ja, diese Sicherung wirklich löschen</span></label></div>
+  <div class="dlg-foot"><button class="btn" data-close>Behalten</button><button class="btn danger solid" id="ask-go"></button></div>
 </dialog>
+<div id="toasts" popover="manual" aria-live="polite"></div>
 
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.500V21h-6v-6H9v6H3z"/>',
+  chat: '<path d="M4 5h16v11H11l-5 4v-4H4z"/>',
+  user: '<path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 20c1-4 4-6 8-6s7 2 8 6"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  drive: '<path d="M5 5h14l3 8v6H2v-6zM2 13h20M6 16h.01M10 16h.01"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M19 14v6H4V5h6"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  star: '<path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.800z"/>',
+};
+const VIEWS = {overview: "Übersicht", chats: "Chats", rooms: "Räume", auto: "Automatik", account: "Konto", settings: "Einstellungen"};
 const ACTIVE = ["waiting", "running"];
 const ROOMS_SHOWN = 25;
-const state = {session: {status: "loading"}, chats: [], news: {}, newsState: "", jobs: {}, prefs: {favorites: [], media_days: 0}, rooms: [], filter: "all"};
+const state = {session: {status: "loading"}, chats: [], news: {}, newsState: "", jobs: {}, prefs: {favorites: [], media_days: 0}, rooms: null, filter: "all"};
 const num = n => Number(n || 0).toLocaleString("de-DE");
 const count = (n, one, many) => num(n) + " " + (n === 1 ? one : many);
 const size = b => b >= 1e9 ? (b / 1e9).toLocaleString("de-DE", {maximumFractionDigits: 1}) + " GB" : num(Math.max(1, Math.round(b / 1e6))) + " MB";
@@ -289,6 +407,34 @@ function el(tag, cls, text) {
   if (text != null) e.textContent = text;
   return e;
 }
+function icon(name) {
+  const e = el("i");
+  e.dataset.icon = name;
+  e.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + "</svg>";  // fixed strings only
+  return e;
+}
+document.querySelectorAll("i[data-icon]").forEach(e => e.replaceWith(icon(e.dataset.icon)));
+function button(cls, iconName, text, onclick) {
+  const e = el("button", "btn " + cls);
+  if (iconName) e.append(icon(iconName));
+  e.append(text);
+  e.onclick = onclick;
+  return e;
+}
+const badge = (cls, text) => el("span", "badge " + cls, text);
+function empty(iconName, text, ...more) {
+  const e = el("div", "empty");
+  e.append(icon(iconName), el("span", "", text), ...more);
+  return e;
+}
+function toast(text, error) {
+  const box = $("#toasts"), e = el("div", "toast" + (error ? " error" : ""), text);
+  box.append(e);
+  if (box.matches(":popover-open")) box.hidePopover();  // reopened, so that it lies above dialogs
+  box.showPopover();
+  setTimeout(() => { e.remove(); if (!box.children.length && box.matches(":popover-open")) box.hidePopover(); }, error ? 7000 : 3500);
+}
+const fail = e => toast(e.message, true);
 function day(value) {
   const d = new Date(value);
   if (!value || isNaN(d)) return "unbekannt";
@@ -351,157 +497,172 @@ function timeline(chat, fresh) {
   return box;
 }
 
-function newsText(chat) {
-  const news = state.news[chat.room_id], meta = el("div", "meta");
-  if (chat.error) meta.append(el("b", "", chat.error));
-  else if (chat.pending) meta.textContent = "Wird zum ersten Mal gesichert";
-  else if (chat.complete === false) meta.append(el("b", "", "Unvollständig"), ", bitte noch einmal aktualisieren");
-  else if (news && news.new) meta.append(el("b", "", num(news.new) + (news.more ? "+ neue Nachrichten" : news.new === 1 ? " neue Nachricht" : " neue Nachrichten")), " seit " + day(chat.last_export));
-  else if (news && news.more) meta.append(el("b", "", "Neue Ereignisse"), " seit " + day(chat.last_export));
-  else if (news && news.error) meta.textContent = "Stand " + day(chat.last_export) + ", Raum nicht mehr abrufbar";
-  else meta.textContent = (news ? "Alles gesichert, Stand " : "Stand ") + day(chat.last_export);
-  return meta;
-}
 const hasNews = chat => { const n = state.news[chat.room_id]; return !!n && (n.new > 0 || !!n.more) || chat.complete === false; };
+function newsBadge(chat) {
+  const n = state.news[chat.room_id];
+  if (chat.error) return badge("err", "Beschädigt");
+  if (active(chat.room_id)) return badge("accent", state.jobs[chat.room_id].state === "running" ? "Wird gesichert" : "Wartet");
+  if (chat.complete === false) return badge("warn", "Unvollständig");
+  if (n && n.new) return badge("warn", num(n.new) + (n.more ? "+" : "") + " neu");
+  if (n && n.more) return badge("warn", "Neues");
+  if (n && n.error) return badge("", "Raum nicht abrufbar");
+  return n ? badge("ok", "Gesichert") : badge("", "Stand " + day(chat.last_export));
+}
+const viewLink = chat => "/exports/" + encodeURIComponent(chat.dir_name) + "/chat.html";
 
-function drawChat(chat) {
-  const row = el("article", "chat"), who = el("div", "who"), name = el("div", "name");
-  row.dataset.room = chat.room_id;
-  name.title = chat.room_name;
-  if (!chat.pending) {
-    const star = el("button", "star", "★"), fav = state.prefs.favorites.includes(chat.room_id);
-    star.setAttribute("aria-pressed", fav);
-    star.setAttribute("aria-label", "Favorit: " + chat.room_name);
-    star.onclick = () => toggleFavorite(chat.room_id);
-    name.append(star);
-  }
-  name.append(chat.room_name);
-  who.append(name, newsText(chat));
-  if (!chat.pending) who.append(el("div", "meta", `${count(chat.messages, "Nachricht", "Nachrichten")}, ${count(chat.total_media, "Medium", "Medien")}, ${size(chat.size)}`));
-  row.append(who, timeline(chat, hasNews(chat)));
+function sortedChats() {
+  const fav = c => state.prefs.favorites.includes(c.room_id) ? 0 : 1;
+  return [...state.chats].sort((a, b) => fav(a) - fav(b) || a.room_name.localeCompare(b.room_name, "de"));
+}
+function jobName(job) {
+  return (state.chats.find(c => c.room_id === job.room_id) || {}).room_name || job.room_name ||
+    ((state.rooms || []).find(r => r.room_id === job.room_id) || {}).name || job.room_id;
+}
 
-  const actions = el("div", "actions");
-  if (!chat.pending) {
-    const open = el("a", "btn", "Öffnen");
-    open.href = "/exports/" + encodeURIComponent(chat.dir_name) + "/chat.html"; open.target = "_blank";
-    actions.append(open);
-  }
-  if (active(chat.room_id)) {
-    const stop = el("button", "btn", "Abbrechen");
-    stop.onclick = async () => { stop.disabled = true; await api("/api/export/cancel", {room_id: chat.room_id}).catch(() => {}); };
-    actions.append(stop);
-  } else if (chat.room_id.startsWith("!")) {
-    const update = el("button", "btn", chat.pending ? "Noch einmal" : "Aktualisieren");
-    update.disabled = !connected();
-    update.onclick = () => startExport([chat.room_id]);
-    actions.append(update);
-  }
-  if (!chat.pending) {
-    const more = el("button", "btn quiet", "•••");
-    more.setAttribute("aria-label", "Weitere Aktionen für " + chat.room_name);
-    more.setAttribute("aria-haspopup", "true");
-    more.onclick = e => { e.stopPropagation(); openMenu(row, chat); };
-    actions.append(more);
-  }
-  row.append(actions);
+function drawTiles() {
+  const tile = (iconName, label, value, sub) => {
+    const e = el("div", "tile"), l = el("div", "tile-label");
+    l.append(icon(iconName), label);
+    e.append(l, el("div", "tile-value", value), el("div", "tile-sub", sub));
+    e.lastChild.title = sub;
+    return e;
+  };
+  const open = state.chats.filter(hasNews), used = state.chats.reduce((s, c) => s + c.size, 0);
+  const checked = connected() && !state.newsState;
+  $("#tiles").replaceChildren(
+    tile("chat", "Gesicherte Chats", num(state.chats.length), count(state.chats.reduce((s, c) => s + c.messages, 0), "Nachricht", "Nachrichten")),
+    tile("bell", "Neues", state.newsState === "loading" ? "Prüfe …" : !checked || !state.chats.length ? "—" : open.length ? count(open.length, "Chat", "Chats") : "Alles gesichert",
+      !connected() ? "Nicht mit Matrix verbunden" : checked ? open.map(c => c.room_name).join(", ") || "Nichts zu tun" : state.newsState === "loading" ? "Suche neue Nachrichten" : "Konnte nicht geprüft werden"),
+    tile("drive", "Freier Speicher", state.prefs.disk_free ? size(state.prefs.disk_free) : "—", size(used) + " durch Exporte belegt"));
+}
 
-  const job = state.jobs[chat.room_id];
-  if (job && ACTIVE.includes(job.state)) {
-    const progress = el("div", "progress"), track = el("div", "track");
-    track.append(el("span")); progress.append(el("span"), track); row.append(progress);
-    drawProgress(row, job);
-  } else if (job && (job.state !== "done" || job.attention)) {
-    row.append(el("div", "result" + (job.state === "error" ? " error" : ""),
-      [job.message, ...(job.attention ? job.warnings : [])].join(". ").replace(/\.\. /g, ". ")));
-  }
-  return row;
+function drawRunning() {
+  const jobs = Object.values(state.jobs), box = $("#running");
+  const known = new Set(state.chats.map(c => c.room_id));
+  const rows = jobs.filter(j => ACTIVE.includes(j.state)).sort((a, b) => (a.state === "waiting") - (b.state === "waiting")).map(j => {
+    const row = el("article", "card live " + j.state), name = el("div", "live-name"), title = el("div", "live-title"), bar = el("div", "progress");
+    row.dataset.room = j.room_id;
+    title.append(el("span", "dot"), el("span", "", jobName(j)));
+    name.append(title, el("p"));
+    bar.append(el("span"));
+    row.append(name, button("danger", "stop", "Abbrechen", e => { e.currentTarget.disabled = true; api("/api/export/cancel", {room_id: j.room_id}).catch(fail); }), bar);
+    drawProgress(row, j);
+    return row;
+  });
+  // A first export that failed has no entry in the list of chats
+  jobs.filter(j => j.state === "error" && !known.has(j.room_id)).forEach(j => {
+    const row = el("article", "card"), text = el("p", "result error", j.message);
+    row.append(el("b", "", jobName(j)), text);
+    rows.push(row);
+  });
+  box.replaceChildren(...(rows.length ? rows : [empty("clock", "Gerade läuft kein Export")]));
 }
 function drawProgress(row, job) {
-  row.querySelector(".progress > span").textContent = job.message;
-  row.querySelector(".track span").style.width = job.progress + "%";
+  row.querySelector("p").textContent = job.message;
+  row.querySelector(".progress span").style.width = job.progress + "%";
 }
 
-function openMenu(row, chat) {
-  const had = row.querySelector("menu");
-  closeMenus();
-  if (had) return;
-  const menu = el("menu"), zip = el("a", "", "Als ZIP herunterladen"), del = el("button", "del", "Export löschen …");
-  zip.href = "/api/exports/" + encodeURIComponent(chat.dir_name) + "/zip";
-  del.onclick = () => askRemove(chat);
-  menu.append(zip, del);
-  row.append(menu);
-  zip.focus();
-}
-const closeMenus = () => document.querySelectorAll("menu").forEach(m => m.remove());
-
-function chats() {
-  const known = new Set(state.chats.map(c => c.room_id));
-  const pending = Object.values(state.jobs).filter(j => !known.has(j.room_id) && (ACTIVE.includes(j.state) || j.state === "error")).map(j => ({
-    pending: true, room_id: j.room_id,
-    room_name: j.room_name || (state.rooms.find(r => r.room_id === j.room_id) || {}).name || j.room_id}));
-  const fav = c => state.prefs.favorites.includes(c.room_id) ? 0 : 1;
-  return [...pending, ...[...state.chats].sort((a, b) => fav(a) - fav(b) || a.room_name.localeCompare(b.room_name, "de"))];
-}
-
-function render() {
-  const all = chats(), query = $("#search").value.trim().toLowerCase();
-  const shown = all.filter(c => c.room_name.toLowerCase().includes(query) &&
-    (state.filter === "all" || c.pending || (state.filter === "open" ? hasNews(c) : state.prefs.favorites.includes(c.room_id))));
-  $("#saved").hidden = !all.length;
-  $("#more").hidden = !connected();
-  $("#chats").replaceChildren(...shown.map(drawChat));
-  if (!shown.length) $("#chats").append(el("div", "none", state.filter === "fav" && !query ? "Markiere Chats mit dem Stern, dann stehen sie hier." : "Kein Chat passt dazu."));
-  drawTop();
-  drawRooms();
-}
-
-function drawTop() {
-  const saved = state.chats, open = saved.filter(hasNews), button = $("#main-action"), status = state.session.status;
-  let head, sub = "", warn = false, action = "";
-  if (status === "loading") head = "Lade deine Chats …";
-  else if (status === "none") {
-    head = saved.length ? "Nicht mit Matrix verbunden" : "Sichere deine Matrix-Chats";
-    sub = saved.length ? "Deine gesicherten Chats kannst du weiter ansehen. Zum Aktualisieren melde dich an." : "Verbinde zuerst dein Konto. Danach wählst du die Chats aus, die du behalten willst.";
-    action = "Mit Matrix verbinden";
-  } else if (status === "expired") {
-    head = "Deine Matrix-Anmeldung ist abgelaufen"; action = "Neu anmelden";
-    sub = "Deine gesicherten Chats und Schlüssel sind noch da.";
-  } else if (status !== "connected") {
-    head = "Der Matrix-Server ist nicht erreichbar"; action = "Noch einmal versuchen";
-    sub = "Deine gesicherten Chats kannst du weiter ansehen.";
-  } else if (anyActive()) {
-    const jobs = Object.values(state.jobs).filter(j => ACTIVE.includes(j.state));
-    head = jobs.length === 1 ? "Ein Chat wird gesichert" : num(jobs.length) + " Chats werden gesichert";
-    sub = "Du kannst die Seite schließen, der Export läuft weiter."; action = "Alles abbrechen";
-  } else if (!saved.length) {
-    head = "Welche Chats möchtest du behalten?";
-    sub = "Lade unten deine Räume und wähle aus, was du sichern willst.";
-  } else {
-    action = "Alle aktualisieren";
-    if (state.newsState === "loading") head = "Suche nach neuen Nachrichten …";
-    else if (state.newsState) { head = count(saved.length, "Chat", "Chats") + " gesichert"; sub = state.newsState; }
-    else head = !open.length ? "Alle Chats sind gesichert" : saved.length === 1 ? "Dein Chat hat Neues" : `${num(open.length)} von ${num(saved.length)} Chats haben Neues`;
-    const days = state.prefs.media_days, dates = open.map(c => Date.parse(c.last_export)).filter(t => !isNaN(t));
-    if (!state.newsState && days && dates.length) {
-      const limit = Math.min(...dates) + days * 864e5;
-      warn = limit - Date.now() < 60 * 864e5;
-      sub = limit < Date.now() ? `Seit ${day(limit)} löscht dein Server Medien, die hier noch fehlen. Bitte bald aktualisieren.`
-        : `Ab ${day(limit)} löscht dein Server die ersten Medien, die hier noch fehlen.`;
-    } else if (!state.newsState && !days) sub = "Löscht dein Server alte Medien? Trag die Frist in den Einstellungen ein, dann warnt dich die App rechtzeitig.";
+function drawRecent() {
+  const box = $("#recent"), chats = sortedChats().sort((a, b) => hasNews(b) - hasNews(a)).slice(0, 8);
+  if (!chats.length) {
+    box.replaceChildren(connected()
+      ? empty("chat", "Noch kein Chat gesichert. Wähle aus, was du behalten willst.", button("primary", "plus", "Räume ansehen", () => location.hash = "rooms"))
+      : empty("chat", "Verbinde zuerst dein Matrix-Konto. Danach wählst du die Chats aus, die du behalten willst.", button("primary", "user", "Mit Matrix verbinden", openConnect)));
+    return;
   }
-  $("#headline").textContent = head;
-  $("#subline").textContent = sub;
-  $("#subline").classList.toggle("warn", warn);
-  button.textContent = action;
-  button.hidden = !action;
+  const list = el("div", "list");
+  list.append(...chats.map(c => {
+    const row = el("a", "item"), title = el("span", "item-title");
+    row.href = viewLink(c); row.target = "_blank"; row.title = "Export öffnen";
+    title.append(el("b", "", c.room_name), newsBadge(c));
+    row.append(title, el("span", "num", count(c.total_media, "Medium", "Medien")), el("span", "num", size(c.size)), el("span", "num", day(c.last_export)));
+    return row;
+  }));
+  box.replaceChildren(list);
 }
-$("#main-action").onclick = async () => {
-  const status = state.session.status;
-  if (status === "none" || status === "expired") return openConnect();
-  if (status !== "connected") return loadSession();
-  if (anyActive()) return api("/api/export/cancel", {}).catch(e => alert(e.message));
-  startExport(state.chats.map(c => c.room_id).filter(id => id.startsWith("!")));
-};
+
+function drawChat(chat) {
+  const card = el("article", "card chat"), who = el("div"), name = el("h3"), star = el("button", "star");
+  const fav = state.prefs.favorites.includes(chat.room_id), foot = el("div", "entry-foot"), job = state.jobs[chat.room_id];
+  star.append(icon("star"));
+  star.setAttribute("aria-pressed", fav);
+  star.setAttribute("aria-label", "Favorit: " + chat.room_name);
+  star.onclick = () => toggleFavorite(chat.room_id);
+  name.append(star, el("b", "", chat.room_name), newsBadge(chat));
+  name.title = chat.room_name;
+  who.append(name, el("p", "dim", `${count(chat.messages, "Nachricht", "Nachrichten")}, ${count(chat.total_media, "Medium", "Medien")}, ${size(chat.size)}`),
+    el("p", "dim", chat.error || "Stand " + day(chat.last_export)));
+  card.append(who, timeline(chat, hasNews(chat)));
+  if (job && !ACTIVE.includes(job.state) && (job.state !== "done" || job.attention))
+    card.append(el("p", "result" + (job.state === "error" ? " error" : ""), [job.message, ...(job.attention ? job.warnings : [])].join(". ").replace(/\.\. /g, ". ")));
+
+  const open = el("a", "btn"), zip = el("a", "btn ghost");
+  open.append(icon("external"), "Öffnen"); open.href = viewLink(chat); open.target = "_blank";
+  zip.append(icon("download"), "ZIP"); zip.href = "/api/exports/" + encodeURIComponent(chat.dir_name) + "/zip"; zip.title = "Als ZIP herunterladen";
+  foot.append(open);
+  if (chat.room_id.startsWith("!")) {
+    const update = button("", "refresh", "Aktualisieren", () => startExport([chat.room_id]));
+    update.disabled = !connected() || active(chat.room_id);
+    foot.append(update);
+  }
+  const del = button("ghost icon", "trash", "", () => removeChat(chat));
+  del.setAttribute("aria-label", chat.room_name + " löschen"); del.title = "Export löschen";
+  foot.append(el("span", "spacer"), zip, del);
+  card.append(foot);
+  return card;
+}
+function drawChats() {
+  const query = $("#search").value.trim().toLowerCase();
+  const shown = sortedChats().filter(c => c.room_name.toLowerCase().includes(query) &&
+    (state.filter === "all" || (state.filter === "open" ? hasNews(c) : state.prefs.favorites.includes(c.room_id))));
+  $("#chats").replaceChildren(...(shown.length ? shown.map(drawChat) : [empty("chat", !state.chats.length ? "Noch kein Chat gesichert" :
+    state.filter === "fav" && !query ? "Markiere Chats mit dem Stern, dann stehen sie hier." : state.filter === "open" && !query ? "Alles gesichert" : "Kein Chat passt dazu")]));
+}
+
+function drawNotice() {
+  const box = $("#notice"), status = state.session.status, days = state.prefs.media_days;
+  box.replaceChildren();
+  const note = (cls, text, ...more) => { const e = el("div", "note " + cls); e.append(icon("bell"), el("span", "", text), ...more); box.append(e); };
+  if (status === "expired") note("warn", "Deine Matrix-Anmeldung ist abgelaufen. Gesicherte Chats und Schlüssel sind noch da.", button("", "", "Neu anmelden", openConnect));
+  else if (status === "unreachable") note("warn", "Der Matrix-Server ist gerade nicht erreichbar.", button("", "", "Noch einmal", () => loadSession().catch(fail)));
+  else if (status === "none" && state.chats.length) note("", "Nicht mit Matrix verbunden. Zum Aktualisieren melde dich an.", button("", "", "Anmelden", openConnect));
+  else if (view() === "overview" && connected() && !state.newsState) {
+    const dates = state.chats.filter(hasNews).map(c => Date.parse(c.last_export)).filter(t => !isNaN(t));
+    if (!days && state.chats.length) note("", "Löscht dein Server alte Medien? Mit der Frist warnt dich die App rechtzeitig.", button("", "", "Eintragen", () => location.hash = "settings"));
+    else if (days && dates.length) {
+      const limit = Math.min(...dates) + days * 864e5, soon = limit - Date.now() < 60 * 864e5;
+      note(soon ? "warn" : "", limit < Date.now() ? `Seit ${day(limit)} löscht dein Server Medien, die hier noch fehlen. Bitte bald aktualisieren.`
+        : `Ab ${day(limit)} löscht dein Server die ersten Medien, die hier noch fehlen.`);
+    }
+  }
+}
+function drawAction() {
+  const e = $("#main-action"), running = anyActive();
+  e.hidden = !["overview", "chats"].includes(view()) || !(running || connected() && state.chats.length);
+  e.replaceChildren(icon(running ? "stop" : "refresh"), running ? "Alles abbrechen" : "Alle aktualisieren");
+}
+$("#main-action").onclick = () => anyActive() ? api("/api/export/cancel", {}).catch(fail)
+  : startExport(state.chats.map(c => c.room_id).filter(id => id.startsWith("!")));
+
+function render() { drawNotice(); drawAction(); drawTiles(); drawRunning(); drawRecent(); drawChats(); drawRooms(); }
+
+// --- navigation ---
+
+const view = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
+function showView() {
+  const name = view();
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
+  document.querySelectorAll("#nav a").forEach(a => {
+    a.classList.toggle("active", a.hash === "#" + name);
+    a.hash === "#" + name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  });
+  $("#title").textContent = VIEWS[name];
+  document.title = VIEWS[name] + " · Matrix Chat Export";
+  scrollTo(0, 0);
+  render();
+  if (name === "rooms") loadRooms();
+}
+window.addEventListener("hashchange", showView);
 
 // --- data ---
 
@@ -510,34 +671,39 @@ async function loadNews() {
   if (!connected() || !state.chats.length) return;
   state.newsState = "loading"; render();
   try { state.news = await api("/api/news"); state.newsState = ""; }
-  catch (e) { state.newsState = "Neue Nachrichten konnten nicht geprüft werden: " + e.message; }
+  catch (e) { state.newsState = "failed"; fail(e); }
   render();
 }
 async function loadSession() {
-  state.session = await api("/api/session");
-  const s = state.session, box = $("#account");
-  box.className = "account " + (s.status === "connected" ? "ok" : s.status === "none" ? "" : "bad");
+  const s = state.session = await api("/api/session"), box = $("#account-state");
   const host = (s.homeserver || "").replace(/^https?:\/\//, "");
+  box.className = "account " + (s.status === "connected" ? "ok" : s.status === "none" ? "" : "bad");
   box.firstElementChild.textContent = {connected: "Verbunden mit " + host, none: "Nicht verbunden", expired: "Anmeldung abgelaufen"}[s.status] || "Server nicht erreichbar";
+  box.title = box.textContent;
   if (host && !$("#homeserver").value) $("#homeserver").value = s.homeserver;
   $("#account-text").textContent = s.user_id ? "Angemeldet als " + s.user_id : "Nicht angemeldet";
   $("#open-connect").textContent = s.user_id ? "Neu anmelden" : "Anmelden";
   $("#disconnect").hidden = $("#key-section").hidden = !s.user_id;
   $("#forget").hidden = !s.backup_remembered;
-  $("#keys-text").textContent = count(s.keys, "Schlüssel", "Schlüssel") + " vorhanden. " + (s.backup_remembered
+  $("#keys-text").textContent = num(s.keys) + " Schlüssel vorhanden. " + (s.backup_remembered
     ? "Neue holt sich jeder Export selbst aus deinem Backup."
     : "Mit deinem Wiederherstellungsschlüssel holt die App neue aus deinem Backup.");
-  $("#auto-text").textContent = !s.user_id ? "Melde dich zuerst bei Matrix an." :
-    !s.backup_remembered ? "Es fehlt noch dein gemerkter Schlüsselzugang (oben), sonst bleiben neue Nachrichten unlesbar." :
-    !s.own_login ? "Bereit. Du nutzt aber einen eingefügten Token: Er endet mit der Sitzung, aus der er stammt. Sicherer ist „Neu anmelden“ im Browser." :
-    "Alles bereit. Dieser Befehl sichert alle Chats aus deiner Liste und meldet nur Probleme:";
+  const step = (id, ok, good, bad) => {
+    $(id).className = "badge " + (ok ? "ok" : "warn"); $(id).textContent = ok ? "Bereit" : "Offen";
+    $(id + "-text").replaceChildren(ok ? good : bad);
+    if (!ok) { const a = el("a", "", "Zum Konto"); a.href = "#account"; $(id + "-text").append(" ", a); }
+  };
+  step("#auto-login", s.status === "connected" && s.own_login, "Die App hat eine eigene Matrix-Sitzung.",
+    !s.user_id ? "Melde dich bei Matrix an." : s.status === "expired" ? "Die Anmeldung ist abgelaufen." :
+    s.own_login ? "Der Matrix-Server ist gerade nicht erreichbar." : "Du nutzt einen eingefügten Token. Er endet mit der Sitzung, aus der er stammt. Melde dich besser im Browser neu an.");
+  step("#auto-keys", s.backup_remembered, "Jeder Export holt neue Schlüssel selbst.", "Ohne gemerkten Schlüsselzugang bleiben neue Nachrichten unlesbar.");
   render();
-  if (connected()) loadNews();
+  if (connected()) { loadNews(); if (view() === "rooms") loadRooms(); }
 }
 
 let polling = false;
 async function startExport(roomIds) {
-  try { await api("/api/export", {room_ids: roomIds}); } catch (e) { return alert(e.message); }
+  try { await api("/api/export", {room_ids: roomIds}); } catch (e) { return fail(e); }
   poll();
 }
 async function poll() {
@@ -552,14 +718,15 @@ async function poll() {
       const ended = jobs.filter(j => !ACTIVE.includes(j.state) && ACTIVE.includes((before[j.room_id] || {}).state));
       if (ended.length) {
         await loadChats().catch(() => {});
+        ended.forEach(j => toast(jobName(j) + ": " + j.message, j.state === "error"));
         ended.filter(j => j.state === "done").forEach(j => state.news[j.room_id] = {new: 0, more: false});
         api("/api/preferences").then(showPreferences).catch(() => {});
       }
       const changed = jobs.some(j => (before[j.room_id] || {}).state !== j.state);
       if (first || changed) render();
       else jobs.filter(j => ACTIVE.includes(j.state)).forEach(j => {
-        const row = [...document.querySelectorAll(".chat")].find(r => r.dataset.room === j.room_id);
-        if (row && row.querySelector(".progress")) drawProgress(row, j);
+        const row = [...document.querySelectorAll(".live")].find(r => r.dataset.room === j.room_id);
+        if (row) drawProgress(row, j);
       });
       if (!anyActive()) break;
       await new Promise(r => setTimeout(r, 800));
@@ -572,49 +739,54 @@ function showPreferences(prefs) {
   const select = $("#media-days"), value = String(prefs.media_days);
   if (![...select.options].some(o => o.value === value)) select.append(new Option(`Medien nach ${value} Tagen`, value));
   select.value = value;
-  $("#disk").textContent = `${count(state.chats.length, "Chat belegt", "Chats belegen")} ${size(state.chats.reduce((s, c) => s + c.size, 0))}, ${size(prefs.disk_free)} sind frei.`;
 }
 const savePreferences = async changes => { showPreferences(await api("/api/preferences", changes)); render(); };
 const toggleFavorite = id => savePreferences({favorites: state.prefs.favorites.includes(id)
-  ? state.prefs.favorites.filter(f => f !== id) : [...state.prefs.favorites, id]}).catch(e => alert(e.message));
+  ? state.prefs.favorites.filter(f => f !== id) : [...state.prefs.favorites, id]}).catch(fail);
 
 // --- other rooms ---
 
 function drawRooms() {
-  const saved = new Set(chats().map(c => c.room_id)), query = $("#room-search").value.trim().toLowerCase();
-  if (!state.rooms.length) return;
+  const box = $("#rooms");
+  $("#load-rooms").disabled = !connected() || !!roomSource;
+  if (!connected()) return box.replaceChildren(empty("chat", "Melde dich zuerst bei Matrix an."));
+  if (!state.rooms) return box.replaceChildren();
+  const saved = new Set(state.chats.map(c => c.room_id)), query = $("#room-search").value.trim().toLowerCase();
   const found = state.rooms.filter(r => !saved.has(r.room_id) && r.name.toLowerCase().includes(query))
     .sort((a, b) => a.name.localeCompare(b.name, "de"));
-  const rows = found.slice(0, ROOMS_SHOWN).map(room => {
-    const row = el("div", "room"), name = el("strong", "", room.name), save = el("button", "btn", "Sichern");
-    name.title = room.name;
+  if (!found.length) return box.replaceChildren(empty("chat", "Kein weiterer Raum passt dazu."));
+  const list = el("div", "list");
+  list.append(...found.slice(0, ROOMS_SHOWN).map(room => {
+    const row = el("div", "item room"), title = el("span", "item-title"), busy = active(room.room_id);
+    title.append(el("b", "", room.name));
+    title.title = room.name;
+    const save = button("", "plus", busy ? "Wird gesichert" : "Sichern", () => { startExport([room.room_id]); location.hash = "overview"; });
+    save.disabled = busy;
     save.setAttribute("aria-label", room.name + " sichern");
-    save.onclick = () => { save.disabled = true; startExport([room.room_id]).then(() => scrollTo({top: 0})); };
-    row.append(name, el("span", "meta", room.member_count ? count(room.member_count, "Mitglied", "Mitglieder") : ""), save);
+    row.append(title, el("span", "num", room.member_count ? count(room.member_count, "Mitglied", "Mitglieder") : ""), save);
     return row;
-  });
-  if (found.length > ROOMS_SHOWN) rows.push(el("div", "none", `${num(found.length - ROOMS_SHOWN)} weitere. Nutze die Suche, um sie zu finden.`));
-  if (!found.length) rows.push(el("div", "none", "Kein weiterer Raum passt dazu."));
-  $("#rooms").hidden = $("#room-search").hidden = false;
-  $("#rooms").replaceChildren(...rows);
+  }));
+  box.replaceChildren(list);
+  if (found.length > ROOMS_SHOWN) { const p = el("p", "dim", `${num(found.length - ROOMS_SHOWN)} weitere Räume findest du über die Suche.`); p.style.marginTop = "12px"; box.append(p); }
 }
-$("#load-rooms").onclick = () => {
-  const button = $("#load-rooms"), hint = $("#rooms-hint"), rooms = [];
-  const source = new EventSource("/api/rooms/stream" + (state.rooms.length ? "?refresh=true" : ""));
+let roomSource = null;
+function loadRooms(refresh) {
+  if (roomSource || !connected() || state.rooms && !refresh) return;
+  const hint = $("#rooms-hint"), rooms = [], source = roomSource = new EventSource("/api/rooms/stream" + (refresh ? "?refresh=true" : ""));
   let total = 0;
-  button.disabled = true;
-  const end = text => {
-    source.close(); button.disabled = false; button.textContent = state.rooms.length ? "Neu laden" : "Räume laden"; hint.textContent = text; drawRooms();
-  };
+  hint.textContent = "Lade Räume …";
+  $("#load-rooms").disabled = true;
+  const end = error => { source.close(); roomSource = null; hint.textContent = ""; if (error) toast(error, true); drawRooms(); };
   source.onmessage = e => {
     const data = JSON.parse(e.data);
     if (data.type === "total") total = data.count;
     if (data.type === "room") { rooms.push(data.data); if (rooms.length % 10 === 0) hint.textContent = `Lade ${num(rooms.length)} von ${num(total)} Räumen …`; }
-    if (data.type === "done") { state.rooms = rooms; end("Einmal gesichert, stehen sie danach oben in deiner Liste."); }
+    if (data.type === "done") { state.rooms = rooms; end(); }
     if (data.type === "error") end(data.message);
   };
   source.onerror = () => end("Die Verbindung ist abgebrochen. Bitte noch einmal laden.");
-};
+}
+$("#load-rooms").onclick = () => loadRooms(true);
 
 // --- settings ---
 
@@ -628,13 +800,14 @@ function onSubmit(form, handler, msg) {
     button.disabled = false;
   };
 }
-function openConnect() { $("#settings").close(); message("#connect-msg", ""); $("#connect").showModal(); }
+function openConnect() { message("#connect-msg", "", true); $("#connect").showModal(); }
 async function afterLogin() {
   ["#password", "#token"].forEach(f => $(f).value = "");
   $("#connect").close();
-  state.rooms = []; $("#rooms").hidden = $("#room-search").hidden = true;
+  state.rooms = null;
   await loadSession();
-  if (!state.session.backup_remembered) $("#settings").showModal();
+  toast("Verbunden als " + state.session.user_id);
+  if (!state.session.backup_remembered) location.hash = "account";
 }
 const server = () => $("#homeserver").value;
 onSubmit("#sso", async () => { location.href = (await api("/api/sso/start", {homeserver: server()})).url; }, "#connect-msg");
@@ -660,77 +833,84 @@ onSubmit("#import", async () => {
 }, "#keys-msg");
 $("#forget").onclick = async () => {
   try { await api("/api/forget-backup", {}); await loadSession(); message("#keys-msg", "Der gespeicherte Zugang ist gelöscht."); }
-  catch (e) { message("#keys-msg", e.message, true); }
+  catch (e) { fail(e); }
 };
-$("#disconnect").onclick = async () => {
-  message("#account-msg", "");
-  if (!confirm("Matrix-Konto trennen? Gesicherte Chats und Schlüssel bleiben erhalten, der gemerkte Backup-Zugang wird gelöscht.")) return;
-  try { await api("/api/disconnect", {}); state.news = {}; state.rooms = []; await loadSession(); }
-  catch (e) { message("#account-msg", e.message, true); }
-};
+$("#disconnect").onclick = () => ask({
+  title: "Matrix-Konto trennen?", yes: "Trennen",
+  text: "Gesicherte Chats und Schlüssel bleiben erhalten. Der gemerkte Backup-Zugang wird gelöscht.",
+  run: async () => { await api("/api/disconnect", {}); state.news = {}; state.rooms = null; await loadSession(); }});
 $("#logout").onclick = async () => { await api("/api/logout", {}).catch(() => {}); location.href = "/login"; };
-$("#media-days").onchange = e => savePreferences({media_days: Number(e.target.value)}).catch(err => alert(err.message));
-$("#open-settings").onclick = () => $("#settings").showModal();
+$("#media-days").onchange = e => savePreferences({media_days: Number(e.target.value)}).then(() => toast("Gespeichert"), fail);
 $("#open-connect").onclick = openConnect;
 
-// --- delete ---
+// --- questions ---
 
-let removing = null;
-function askRemove(chat) {
-  removing = chat;
-  $("#remove-title").textContent = `„${chat.room_name}“ löschen?`;
-  $("#remove-text").textContent = `${count(chat.messages, "Nachricht", "Nachrichten")} und ${count(chat.total_media, "Medium", "Medien")} werden hier gelöscht. ` +
-    "Was dein Matrix-Server inzwischen entfernt hat, ist danach endgültig weg, denn dieser Export kann die einzige Kopie sein.";
-  $("#remove-sure").checked = false; $("#remove-go").disabled = true; message("#remove-msg", "");
-  $("#remove").showModal();
+let question = null;
+function ask(q) {
+  question = q;
+  $("#ask-title").textContent = q.title;
+  $("#ask-text").textContent = q.text;
+  $("#ask-go").textContent = q.yes;
+  $("#ask-check").hidden = !q.sure;
+  $("#ask-sure").checked = false;
+  $("#ask-go").disabled = !!q.sure;
+  $("#ask [data-close]").textContent = q.sure ? "Behalten" : "Abbrechen";
+  $("#ask").showModal();
 }
-$("#remove-sure").onchange = e => $("#remove-go").disabled = !e.target.checked;
-$("#remove-go").onclick = async () => {
-  try {
-    await api("/api/exports/" + encodeURIComponent(removing.dir_name), undefined, "DELETE");
-    $("#remove").close();
-    await loadChats(); render();
-  } catch (e) { message("#remove-msg", e.message, true); }
+$("#ask-sure").onchange = e => $("#ask-go").disabled = !e.target.checked;
+$("#ask-go").onclick = async () => {
+  $("#ask").close();
+  try { await question.run(); } catch (e) { fail(e); }
 };
+const removeChat = chat => ask({
+  title: `„${chat.room_name}“ löschen?`, yes: "Endgültig löschen", sure: true,
+  text: `${count(chat.messages, "Nachricht", "Nachrichten")} und ${count(chat.total_media, "Medium", "Medien")} werden hier gelöscht. ` +
+    "Was dein Matrix-Server inzwischen entfernt hat, ist danach endgültig weg, denn dieser Export kann die einzige Kopie sein.",
+  run: async () => {
+    await api("/api/exports/" + encodeURIComponent(chat.dir_name), undefined, "DELETE");
+    delete state.jobs[chat.room_id];
+    await loadChats(); render(); toast("Export gelöscht");
+  }});
 
 // --- general ---
 
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
-document.addEventListener("click", closeMenus);
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
-$("#search").oninput = render;
+$("#search").oninput = drawChats;
 $("#room-search").oninput = drawRooms;
-$("#filter").onclick = e => { if (e.target.dataset.value) { state.filter = e.target.dataset.value; press("#filter", state.filter); render(); } };
+$("#filter").onclick = e => { if (e.target.dataset.value) { state.filter = e.target.dataset.value; press("#filter", state.filter); drawChats(); } };
 
-const dark = matchMedia("(prefers-color-scheme: dark)");
-let theme = "auto";
-try { theme = localStorage.getItem("theme") || "auto"; } catch (e) {}
-function paint() {
-  document.documentElement.dataset.theme = theme === "auto" ? (dark.matches ? "dark" : "light") : theme;
+const stored = (key, value) => { try { return value === undefined ? localStorage.getItem(key) : localStorage.setItem(key, value); } catch (e) { return null; } };
+const THEMES = {auto: "Automatisch", light: "Hell", dark: "Dunkel"};
+let theme = THEMES[stored("theme")] ? stored("theme") : "auto";
+function setTheme(value) {
+  theme = value;
+  stored("theme", theme);
+  document.documentElement.dataset.theme = theme;
   press("#theme", theme);
+  $("#theme-button").replaceChildren(icon("contrast"), el("span", "", "Design: " + THEMES[theme]));
+  $("#theme-button").title = "Design: " + THEMES[theme];
 }
-dark.onchange = paint;
-$("#theme").onclick = e => {
-  if (!e.target.dataset.value) return;
-  theme = e.target.dataset.value;
-  try { localStorage.setItem("theme", theme); } catch (err) {}
-  paint();
-};
-paint();
+setTheme(theme);
+$("#theme").onclick = e => { if (e.target.dataset.value) setTheme(e.target.dataset.value); };
+$("#theme-button").onclick = () => setTheme({auto: "light", light: "dark", dark: "auto"}[theme]);
+document.documentElement.classList.toggle("nav-collapsed", stored("nav") === "collapsed");
+$("#nav-toggle").onclick = () => stored("nav", document.documentElement.classList.toggle("nav-collapsed") ? "collapsed" : "open");
 
 (async () => {
+  let problem = "";
+  if (location.hash.startsWith("#fehler=")) {
+    try { problem = decodeURIComponent(location.hash.slice(8)); } catch (e) { problem = "Die Anmeldung hat nicht geklappt"; }
+    history.replaceState(null, "", "/#account");
+  }
+  showView();
   try {
     await loadChats();
     showPreferences(await api("/api/preferences"));
     render();
     await loadSession();
     poll();
-  } catch (e) { $("#headline").textContent = e.message; }
-  if (location.hash.startsWith("#fehler=")) {
-    openConnect();
-    message("#connect-msg", decodeURIComponent(location.hash.slice(8)), true);
-    history.replaceState(null, "", "/");
-  }
+  } catch (e) { fail(e); }
+  if (problem) { openConnect(); message("#connect-msg", problem, true); }
 })();
 </script>
 </body>

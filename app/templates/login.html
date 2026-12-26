@@ -4,30 +4,54 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>Anmelden · Matrix Chat Export</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2048%2048%22%20aria-hidden%3D%22true%22%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%2223%22%20fill%3D%22%23fff%22%20stroke%3D%22%23111%22%20stroke-width%3D%22.6%22/%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%2221%22%20fill%3D%22%23254d70%22/%3E%3Cpath%20d%3D%22M4%2021a20%2020%200%200%201%2040%200c-9%2014-31%2014-40%200z%22%20fill%3D%22%2324679b%22/%3E%3Cpath%20d%3D%22M14%2013h20a3%203%200%200%201%203%203v13a3%203%200%200%201-3%203H23l-7%206v-6h-2a3%203%200%200%201-3-3V16a3%203%200%200%201%203-3z%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.6%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M24%2017v9M20%2022.500l4%204%204-4%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.600%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
 <style>
-:root { color-scheme: light dark; }
-* { margin: 0; box-sizing: border-box; }
-body { font: 15px/1.5 "Segoe UI", system-ui, sans-serif; background: light-dark(#eef2f3, #0e1719); color: light-dark(#14272b, #e3ecec);
-  min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
-form { width: 100%; max-width: 360px; background: light-dark(#fff, #152124); border: 1px solid light-dark(#d5dee0, #27373b); border-radius: 12px; padding: 28px; }
-h1 { font-size: 20px; margin-bottom: 20px; }
-label { display: block; font-size: 13.5px; color: light-dark(#55696e, #93a7ab); margin-bottom: 4px; }
-input, button { width: 100%; padding: 11px 14px; border-radius: 8px; font: inherit; }
-input { background: light-dark(#eef2f3, #0e1719); border: 1px solid light-dark(#d5dee0, #27373b); color: inherit; }
-:focus-visible { outline: 2px solid light-dark(#0b6b62, #4fc3b4); outline-offset: 2px; }
-button { margin-top: 16px; border: 0; background: light-dark(#0b6b62, #4fc3b4); color: light-dark(#fff, #06211e); font-weight: 600; cursor: pointer; }
-#error { min-height: 20px; margin-top: 12px; font-size: 13.5px; color: light-dark(#b3261e, #ff8a80); }
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f5f9, #0d0f15); --surface: light-dark(#fff, #161922); --surface-2: light-dark(#f0f1f6, #1e2230);
+  --border: light-dark(#e2e4ec, #272c3b); --text: light-dark(#171a26, #e8eaf2); --dim: light-dark(#636a7e, #9298ac);
+  --accent: light-dark(#4f5bd5, #7c87ff); --accent-ink: light-dark(#fff, #0d0f15); --accent-soft: light-dark(rgb(79 91 213 / .12), rgb(124 135 255 / .16));
+  --ok: light-dark(#0f8a5f, #35d39b); --warn: light-dark(#a66300, #f4b740); --err: light-dark(#cc2f3d, #ff7078);
+  --gone: light-dark(#c3c8d6, #434a5e); --radius: 14px;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 14px; min-height: 36px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 550; cursor: pointer; white-space: nowrap; text-decoration: none; }
+.btn:hover { background: var(--surface-2); text-decoration: none; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+input, select { width: 100%; min-height: 38px; padding: 8px 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font: inherit; }
+input:focus, select:focus { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
+.field { display: flex; flex-direction: column; gap: 5px; font-size: .8rem; font-weight: 550; color: var(--dim); }
+.field input, .field select { font-size: .9rem; font-weight: 400; }
+body { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
+form { width: min(360px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.logo { width: 72px; height: 72px; align-self: center; }
+.title { text-align: center; }
+.title small { color: var(--dim); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; }
+.title p { color: var(--dim); font-size: .8rem; margin-top: 2px; }
+h1 { font-size: 1.5rem; line-height: 1.3; }
+#error { color: var(--err); font-size: .85rem; text-align: center; }
+#error:empty { display: none; }
 </style>
 </head>
 <body>
-<form id="form">
-  <h1>Matrix Chat Export</h1>
-  <label for="password">Passwort der App</label>
-  <input type="password" id="password" autocomplete="current-password" autofocus required>
-  <button>Anmelden</button>
+<form id="form" class="card">
+  <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#fff" stroke="#111" stroke-width=".6"/><circle cx="24" cy="24" r="21" fill="#254d70"/><path d="M4 21a20 20 0 0 1 40 0c-9 14-31 14-40 0z" fill="#24679b"/><path d="M14 13h20a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H23l-7 6v-6h-2a3 3 0 0 1-3-3V16a3 3 0 0 1 3-3z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M24 17v9M20 22.500l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div class="title"><small>Techniverse</small><h1>Matrix Chat Export</h1><p>Deine Chats, dauerhaft gesichert.</p></div>
+  <label class="field">Passwort der App
+    <input type="password" id="password" autocomplete="current-password" autofocus required></label>
   <p id="error" role="alert"></p>
+  <button class="btn primary">Anmelden</button>
 </form>
 <script>
+try { document.documentElement.dataset.theme = localStorage.getItem("theme") || "auto"; } catch (e) {}
 document.getElementById("form").addEventListener("submit", async function(e) {
   e.preventDefault();
   var error = document.getElementById("error");

@@ -72,7 +72,7 @@ Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar.
 
 1. Anwendung im Browser öffnen und mit `APP_PASSWORD` anmelden
 2. Mit dem Matrix-Homeserver verbinden (im Browser, per Passwort oder Token)
-3. Für verschlüsselte Räume: in den Einstellungen den Wiederherstellungsschlüssel eingeben
+3. Für verschlüsselte Räume: unter „Konto“ den Wiederherstellungsschlüssel eingeben
 4. Räume laden und die gewünschten Chats sichern
 5. Export als HTML ansehen oder als ZIP herunterladen
 6. Später genügt „Alle aktualisieren“
