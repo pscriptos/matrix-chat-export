@@ -2,241 +2,284 @@ import asyncio
 import json
 import logging
 import os
+import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
-from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException
-from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse, FileResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 
-from app.exporter import MatrixExporter
+from app.auth import COOKIE, LIFETIME, Auth, AuthMiddleware
+from app.config import Settings
+from app.exporter import Exporter
+from app.matrix import AuthExpired, MatrixError, MatrixSession
+from app.render import script_hash
+from app.storage import CorruptExport, InvalidName, Storage
 
-LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
-logging.basicConfig(level=getattr(logging, LOG_LEVEL, logging.INFO),
-                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-logger = logging.getLogger(__name__)
+TEMPLATES = Path(__file__).parent / "templates"
+MAX_KEY_FILE = 200 * 1024 * 1024
 
-EXPORTS_DIR = Path("/app/exports")
-STORE_DIR = Path("/app/store")
-EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-STORE_DIR.mkdir(parents=True, exist_ok=True)
-
-app = FastAPI(title="Matrix Chat Export")
-
-exporter = MatrixExporter(store_path=str(STORE_DIR), export_path=str(EXPORTS_DIR))
-
-export_tasks: dict[str, asyncio.Task] = {}
-export_logs: dict[str, list[dict]] = {}
-
-
-# ------------------------------------------------------------------
-# Web UI
-# ------------------------------------------------------------------
-
-@app.get("/", response_class=HTMLResponse)
-async def index():
-    html_path = Path(__file__).parent / "templates" / "index.html"
-    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+PAGE_CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+INLINE_TYPES = {
+    ".jpg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp",
+    ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".ogg": "audio/ogg",
+    ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".weba": "audio/webm", ".aac": "audio/aac",
+}
 
 
-# ------------------------------------------------------------------
-# API: Connection
-# ------------------------------------------------------------------
-
-@app.post("/api/connect")
-async def connect(request: Request):
-    data = await request.json()
-    method = data.get("method", "token")
-    homeserver = data.get("homeserver", "").strip().rstrip("/")
-
-    if not homeserver:
-        raise HTTPException(400, "Homeserver URL fehlt")
-
+async def json_body(request: Request) -> dict:
     try:
-        if method == "password":
-            username = data.get("username", "").strip()
-            password = data.get("password", "")
-            if not username or not password:
-                raise HTTPException(400, "Benutzername und Passwort erforderlich")
-            result = await exporter.connect_password(homeserver, username, password)
-        else:
-            token = data.get("token", "").strip()
-            if not token:
-                raise HTTPException(400, "Access Token erforderlich")
-            result = await exporter.connect_token(homeserver, token)
-
-        return result
-    except Exception as e:
-        raise HTTPException(400, str(e))
+        data = await request.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise HTTPException(400, "Ungültige Anfrage")
+    return data
 
 
-@app.get("/api/session")
-async def check_session():
-    result = await exporter.restore_session()
-    if result:
-        return result
-    return JSONResponse({"connected": False}, status_code=200)
+def required(data: dict, key: str, label: str) -> str:
+    value = data.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise HTTPException(400, f"{label} fehlt")
+    return value
 
 
-@app.post("/api/disconnect")
-async def disconnect():
-    await exporter.disconnect()
-    creds = STORE_DIR / "credentials.json"
-    if creds.exists():
-        creds.unlink()
-    return {"ok": True}
+def event_stream(source) -> StreamingResponse:
+    async def lines():
+        async for item in source:
+            yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
+    return StreamingResponse(lines(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-# ------------------------------------------------------------------
-# API: E2E Keys
-# ------------------------------------------------------------------
+def create_app(settings: Settings | None = None) -> FastAPI:
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("nio").setLevel(logging.ERROR)  # logs every missing key otherwise
+    settings = settings or Settings.from_env()
+    store = settings.data / "store"
+    store.mkdir(parents=True, exist_ok=True)
 
-@app.post("/api/import-keys")
-async def import_keys(file: UploadFile = File(...), passphrase: str = Form(...)):
-    if not exporter.client:
-        raise HTTPException(400, "Nicht verbunden")
+    storage = Storage(settings.data / "exports")
+    session = MatrixSession(store)
+    exporter = Exporter(storage, session, settings.tz)
+    auth = Auth(settings.app_password, store / "app_secret")
+    tasks: dict[str, asyncio.Task] = {}
+    logs: dict[str, list[dict]] = {}
 
-    key_path = STORE_DIR / "imported_keys.txt"
-    content = await file.read()
-    key_path.write_bytes(content)
+    @asynccontextmanager
+    async def lifespan(_app):
+        await asyncio.to_thread(session.restore)
+        yield
+        for task in tasks.values():
+            task.cancel()
+        await asyncio.gather(*tasks.values(), return_exceptions=True)
+        await session.close()
 
-    try:
-        result = await exporter.import_keys(str(key_path), passphrase)
-        return result
-    except Exception as e:
-        raise HTTPException(400, f"Import fehlgeschlagen: {e}")
+    app = FastAPI(title="Matrix Chat Export", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(AuthMiddleware, auth=auth, public_url=settings.public_url)
 
+    @app.exception_handler(MatrixError)
+    async def matrix_error(_request, e: MatrixError):
+        return JSONResponse({"detail": str(e)}, 400)
 
-# ------------------------------------------------------------------
-# API: Rooms
-# ------------------------------------------------------------------
+    @app.exception_handler(InvalidName)
+    async def invalid_name(_request, _e):
+        return JSONResponse({"detail": "Ungültiger Name"}, 400)
 
-@app.get("/api/rooms")
-async def list_rooms():
-    if not exporter.access_token:
-        raise HTTPException(400, "Nicht verbunden")
-    try:
-        rooms = await exporter.list_rooms()
-        return rooms
-    except Exception as e:
-        raise HTTPException(500, str(e))
+    @app.exception_handler(FileNotFoundError)
+    async def not_found(_request, _e):
+        return JSONResponse({"detail": "Nicht gefunden"}, 404)
 
+    @app.exception_handler(CorruptExport)
+    async def corrupt(_request, e: CorruptExport):
+        return JSONResponse({"detail": str(e)}, 500)
 
-@app.get("/api/rooms/stream")
-async def rooms_stream():
-    if not exporter.access_token:
-        raise HTTPException(400, "Nicht verbunden")
+    def page(name: str) -> HTMLResponse:
+        return HTMLResponse((TEMPLATES / name).read_text(encoding="utf-8"), headers={
+            "Content-Security-Policy": PAGE_CSP, "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"})
 
-    async def stream():
+    def busy() -> bool:
+        return any(not t.done() for t in tasks.values())
+
+    # --- pages and app login ---
+
+    @app.get("/health")
+    async def health():
+        return {"ok": True}
+
+    @app.get("/")
+    async def index():
+        return page("index.html")
+
+    @app.get("/login")
+    async def login_page():
+        return page("login.html")
+
+    @app.post("/api/login")
+    async def login(request: Request):
+        address = request.client.host if request.client else "?"
+        if auth.locked(address):
+            raise HTTPException(429, "Zu viele Versuche. Bitte eine Minute warten.")
+        data = await json_body(request)
+        if not auth.check_password(address, data.get("password")):
+            raise HTTPException(401, "Das Passwort stimmt nicht")
+        response = JSONResponse({"ok": True})
+        secure = request.url.scheme == "https" or settings.public_url.startswith("https://")
+        response.set_cookie(COOKIE, auth.new_cookie(), max_age=LIFETIME, httponly=True, samesite="lax", secure=secure)
+        return response
+
+    @app.post("/api/logout")
+    async def logout():
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(COOKIE)
+        return response
+
+    # --- Matrix account ---
+
+    def not_while_exporting():
+        if busy():
+            raise HTTPException(409, "Während eines Exports nicht möglich")
+
+    @app.get("/api/session")
+    async def get_session():
+        return await session.status()
+
+    @app.post("/api/connect")
+    async def connect(request: Request):
+        data = await json_body(request)
+        homeserver = required(data, "homeserver", "Die Homeserver-URL")
+        not_while_exporting()
+        if data.get("method") == "password":
+            return await session.login_password(homeserver, required(data, "username", "Der Benutzername").strip(),
+                                                required(data, "password", "Das Passwort"))
+        return await session.login_token(homeserver, required(data, "token", "Der Access Token").strip())
+
+    @app.post("/api/sso/start")
+    async def sso_start(request: Request):
+        homeserver = required(await json_body(request), "homeserver", "Die Homeserver-URL")
+        base = settings.public_url or str(request.base_url).rstrip("/")
+        return {"url": await session.sso_start(homeserver, f"{base}/api/sso/callback")}
+
+    @app.get("/api/sso/callback")
+    async def sso_callback(state: str = "", loginToken: str = ""):
         try:
-            async for item in exporter.list_rooms_stream():
-                yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
-            yield f"data: {json.dumps({'type': 'done'})}\n\n"
-        except Exception as e:
-            yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+            not_while_exporting()
+            await session.sso_finish(state, loginToken)
+        except (MatrixError, HTTPException) as e:
+            return RedirectResponse("/#fehler=" + quote(str(getattr(e, "detail", e))), 303)
+        return RedirectResponse("/", 303)
 
-    return StreamingResponse(stream(), media_type="text/event-stream", headers={
-        "Cache-Control": "no-cache",
-        "X-Accel-Buffering": "no",
-    })
+    @app.post("/api/disconnect")
+    async def disconnect():
+        not_while_exporting()
+        await session.disconnect()
+        return {"ok": True}
 
-
-# ------------------------------------------------------------------
-# API: Export
-# ------------------------------------------------------------------
-
-@app.post("/api/export")
-async def start_export(request: Request):
-    data = await request.json()
-    room_id = data.get("room_id", "")
-    if not room_id:
-        raise HTTPException(400, "room_id fehlt")
-
-    if room_id in export_tasks and not export_tasks[room_id].done():
-        raise HTTPException(409, "Export läuft bereits")
-
-    export_logs[room_id] = []
-
-    async def run():
+    @app.post("/api/import-keys")
+    async def import_keys(file: UploadFile = File(...), passphrase: str = Form(...)):
+        not_while_exporting()
+        if (file.size or 0) > MAX_KEY_FILE:
+            raise HTTPException(413, "Die Datei ist zu groß")
+        fd, name = tempfile.mkstemp(dir=store, prefix="imported_keys")
+        path = Path(name)
         try:
-            async for entry in exporter.export_room(room_id):
-                export_logs.setdefault(room_id, []).append(entry)
-        except Exception as e:
-            export_logs.setdefault(room_id, []).append({
-                "type": "error", "message": str(e), "progress": 0,
-            })
+            with os.fdopen(fd, "wb") as f:
+                f.write(await file.read())
+            count = await session.import_keys(path, passphrase)
+        finally:
+            path.unlink(missing_ok=True)
+        text = f"{count} neue Schlüssel importiert" if count else "Alle Schlüssel aus der Datei waren schon vorhanden"
+        return {"imported": count, "message": text}
 
-    task = asyncio.create_task(run())
-    export_tasks[room_id] = task
-    return {"status": "started", "room_id": room_id}
+    # --- rooms and export ---
 
+    @app.get("/api/rooms/stream")
+    async def rooms_stream():
+        async def items():
+            try:
+                async for room in session.rooms():
+                    yield {"type": "total", "count": room["total"]} if "total" in room else {"type": "room", "data": room}
+                yield {"type": "done"}
+            except MatrixError as e:
+                yield {"type": "error", "message": str(e), "expired": isinstance(e, AuthExpired)}
+        return event_stream(items())
 
-@app.get("/api/export/progress/{room_id:path}")
-async def export_progress(room_id: str):
-    async def stream():
-        last_idx = 0
-        while True:
-            logs = export_logs.get(room_id, [])
-            while last_idx < len(logs):
-                yield f"data: {json.dumps(logs[last_idx], ensure_ascii=False)}\n\n"
-                last_idx += 1
+    @app.post("/api/export")
+    async def start_export(request: Request):
+        room_id = required(await json_body(request), "room_id", "Die Raum-ID")
+        if room_id in tasks and not tasks[room_id].done():
+            raise HTTPException(409, "Für diesen Raum läuft schon ein Export")
+        log = logs[room_id] = []
 
-            task = export_tasks.get(room_id)
-            if task and task.done():
-                if last_idx >= len(export_logs.get(room_id, [])):
-                    yield f"data: {json.dumps({'type': 'stream_end'})}\n\n"
+        async def run():
+            async for entry in exporter.export(room_id):
+                log.append(entry)
+
+        tasks[room_id] = asyncio.create_task(run())
+        return {"status": "started", "room_id": room_id}
+
+    @app.get("/api/export/progress/{room_id:path}")
+    async def export_progress(room_id: str):
+        if room_id not in tasks:
+            raise HTTPException(404, "Kein Export für diesen Raum")
+
+        async def items():
+            task, log, sent = tasks[room_id], logs[room_id], 0
+            while True:
+                finished = task.done()
+                while sent < len(log):
+                    yield log[sent]
+                    sent += 1
+                if finished:
                     break
+                await asyncio.sleep(0.3)
+            yield {"type": "stream_end"}
+        return event_stream(items())
 
-            await asyncio.sleep(0.3)
+    # --- stored exports ---
 
-    return StreamingResponse(stream(), media_type="text/event-stream", headers={
-        "Cache-Control": "no-cache",
-        "X-Accel-Buffering": "no",
-    })
+    @app.get("/api/exports")
+    async def list_exports():
+        return await asyncio.to_thread(storage.list_exports)
 
+    @app.delete("/api/exports/{name}")
+    async def delete_export(name: str):
+        if exporter.lock.locked():
+            raise HTTPException(409, "Während eines Exports nicht möglich")
+        async with exporter.lock:
+            if not await asyncio.to_thread(storage.delete, name):
+                raise FileNotFoundError(name)
+        return {"ok": True}
 
-@app.get("/api/exports")
-async def list_exports():
-    return exporter.list_exports()
+    @app.get("/api/exports/{name}/zip")
+    async def download_zip(name: str):
+        await exporter.ensure_current(name)
+        room_name = str(storage.load_state(storage.room_dir(name)).get("room_name") or name)
+        safe = "".join(c for c in room_name if c.isalnum() or c in " -_").strip() or name
+        return StreamingResponse(storage.zip_stream(name), media_type="application/zip", headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'Chat-Export {safe}.zip')}"})
 
+    @app.get("/exports/{name}/chat.html")
+    async def view_export(name: str):
+        return FileResponse(await exporter.ensure_current(name), media_type="text/html", headers={
+            "Content-Security-Policy": (
+                f"default-src 'none'; script-src 'sha256-{script_hash()}'; style-src 'unsafe-inline'; "
+                "img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+            "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"})
 
-@app.delete("/api/exports/{dir_name}")
-async def delete_export(dir_name: str):
-    if not exporter.delete_export(dir_name):
-        raise HTTPException(404, "Export nicht gefunden")
-    return {"ok": True}
+    @app.get("/exports/{name}/media/{file}")
+    async def view_media(name: str, file: str):
+        media_dir = storage.room_dir(name) / "media"
+        path = media_dir / file
+        if path.resolve().parent != media_dir.resolve() or not path.is_file():
+            raise FileNotFoundError(file)
+        kind = INLINE_TYPES.get(path.suffix)
+        return FileResponse(path, media_type=kind or "application/octet-stream",
+                            content_disposition_type="inline" if kind else "attachment", filename=file,
+                            headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'"})
 
-
-# ------------------------------------------------------------------
-# API: ZIP download
-# ------------------------------------------------------------------
-
-@app.get("/api/exports/{dir_name}/zip")
-async def download_zip(dir_name: str):
-    zip_path = exporter.create_zip(dir_name)
-    if not zip_path or not zip_path.exists():
-        raise HTTPException(404, "Export nicht gefunden")
-
-    state_file = EXPORTS_DIR / dir_name / ".state.json"
-    filename = dir_name
-    if state_file.exists():
-        try:
-            state = json.loads(state_file.read_text())
-            room_name = state.get("room_name", dir_name)
-            safe = "".join(c for c in room_name if c.isalnum() or c in " -_äöüÄÖÜß").strip()
-            if safe:
-                filename = safe
-        except Exception:
-            pass
-
-    return FileResponse(
-        str(zip_path),
-        media_type="application/zip",
-        filename=f"Chat-Export {filename}.zip",
-    )
-
-
-# ------------------------------------------------------------------
-# Serve exported files
-# ------------------------------------------------------------------
-
-app.mount("/exports", StaticFiles(directory=str(EXPORTS_DIR)), name="exports")
+    return app

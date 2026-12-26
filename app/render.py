@@ -128,8 +128,9 @@ def _message(event: dict, content: dict, media: str, names: dict, own_user: str,
     return msg
 
 
-def preprocess(events: list[dict], media: dict[str, str], own_user: str, tz: tzinfo) -> list[dict]:
-    names = member_names(events)
+def preprocess(events: list[dict], media: dict[str, str], own_user: str, tz: tzinfo,
+               known_names: dict[str, str] | None = None) -> list[dict]:
+    names = member_names(events) | (known_names or {})
     out: list[dict] = []
     last_date = None
 
@@ -145,7 +146,10 @@ def preprocess(events: list[dict], media: dict[str, str], own_user: str, tz: tzi
         if etype == "m.room.message":
             entry = _message(event, content, file, names, own_user, time)
         elif etype == "m.room.encrypted":
-            entry = {"t": "enc", "o": sender == own_user, "ts": time}
+            if as_dict(event.get("unsigned")).get("redacted_because"):
+                entry = _message(event, content, "", names, own_user, time)
+            else:
+                entry = {"t": "enc", "o": sender == own_user, "ts": time}
         elif etype == "m.sticker" and file:
             entry = {"t": "sticker", "o": sender == own_user, "ts": time,
                      "b": _text(content.get("body"), "Sticker"), "m": file}
@@ -173,9 +177,10 @@ def preprocess(events: list[dict], media: dict[str, str], own_user: str, tz: tzi
     return out
 
 
-def render_html(events: list[dict], media: dict[str, str], own_user: str, room_name: str, tz: tzinfo) -> str:
+def render_html(events: list[dict], media: dict[str, str], own_user: str, room_name: str, tz: tzinfo,
+                known_names: dict[str, str] | None = None) -> str:
     stamps = [e["origin_server_ts"] for e in events if isinstance(e.get("origin_server_ts"), int)]
-    messages = preprocess(events, media, own_user, tz)
+    messages = preprocess(events, media, own_user, tz, known_names)
     data = {
         "roomName": room_name,
         "total": sum(m["t"] in ("msg", "enc", "sticker") for m in messages),

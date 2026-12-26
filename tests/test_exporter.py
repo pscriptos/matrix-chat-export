@@ -1,0 +1,151 @@
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from app.exporter import Exporter
+from app.storage import Storage
+from tests.conftest import ROOM
+from tests.fake_matrix import image_event, text_event
+
+NAME = "raum_example_org"
+
+
+@pytest.fixture
+def exporter(tmp_path, connected):
+    return Exporter(Storage(tmp_path / "exports"), connected, ZoneInfo("Europe/Berlin"))
+
+
+async def run(exporter):
+    return [e async for e in exporter.export(ROOM)]
+
+
+def ids(exporter):
+    return [e["event_id"] for e in exporter.storage.load_events(exporter.storage.room_dir(NAME))]
+
+
+def state(exporter):
+    return exporter.storage.load_state(exporter.storage.room_dir(NAME))
+
+
+async def test_full_then_fast_update(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(n) for n in range(95)]
+    assert (await run(exporter))[-1]["type"] == "done"
+    assert ids(exporter) == [f"${n}" for n in range(95)]
+    assert state(exporter)["history_complete"] is True
+    assert matrix.count("/messages") == 10
+
+    matrix.requests.clear()
+    matrix.rooms[ROOM] += [text_event(n) for n in range(95, 98)]
+    last = (await run(exporter))[-1]
+    assert last["type"] == "done" and last["new"] == 3
+    assert ids(exporter) == [f"${n}" for n in range(98)]
+    assert matrix.count("/messages") == 2
+
+
+async def test_interrupted_first_export_is_completed_later(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(n) for n in range(50)]
+    matrix.fail_from_page = 2
+    last = (await run(exporter))[-1]
+    assert last["type"] == "error" and "unvollständig" in last["message"]
+    assert len(ids(exporter)) == 20 and state(exporter)["history_complete"] is False
+    matrix.fail_from_page = None
+    await run(exporter)
+    assert len(ids(exporter)) == 50 and state(exporter)["history_complete"] is True
+
+
+async def test_interrupted_update_leaves_no_gap(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(n) for n in range(20)]
+    await run(exporter)
+    matrix.rooms[ROOM] += [text_event(n) for n in range(20, 70)]
+    matrix.fail_from_page = 2
+    await run(exporter)
+    matrix.fail_from_page = None
+    await run(exporter)
+    assert ids(exporter) == [f"${n}" for n in range(70)]
+
+
+async def test_token_expires_during_export(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(n) for n in range(50)]
+    matrix.expire_from_page = 3
+    last = (await run(exporter))[-1]
+    assert last["type"] == "error" and "abgelaufen" in last["message"]
+    assert len(ids(exporter)) == 30 and state(exporter)["history_complete"] is False
+
+
+async def test_old_export_without_marker_gets_one_full_run(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(n) for n in range(50)]
+    await run(exporter)
+    d = exporter.storage.room_dir(NAME)
+    events = exporter.storage.load_events(d)
+    exporter.storage.save_events(d, events[:10] + events[20:])
+    old = state(exporter)
+    del old["history_complete"]
+    exporter.storage.save_state(d, old)
+    await run(exporter)
+    assert len(ids(exporter)) == 50
+
+
+async def test_events_purged_on_server_stay_in_export(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(n) for n in range(30)]
+    await run(exporter)
+    matrix.rooms[ROOM] = [text_event(n) for n in range(25, 35)]
+    await run(exporter)
+    assert len(ids(exporter)) == 35
+
+
+async def test_empty_page_with_token_does_not_stop(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(n) for n in range(15)]
+    matrix.empty_first_page = True
+    await run(exporter)
+    assert len(ids(exporter)) == 15
+
+
+async def test_encrypted_events_are_retried_after_key_import(exporter, matrix, key_export):
+    encrypt, path = key_export
+    matrix.rooms[ROOM] = [encrypt(text_event(1, "geheimer Text"))]
+    await run(exporter)
+    d = exporter.storage.room_dir(NAME)
+    assert exporter.storage.load_events(d)[0]["type"] == "m.room.encrypted"
+    await exporter.session.import_keys(path, "passwort")
+    await run(exporter)
+    [event] = exporter.storage.load_events(d)
+    assert event["content"]["body"] == "geheimer Text" and event["event_id"] == "$1"
+    assert "geheimer Text" in (d / "chat.html").read_text(encoding="utf-8")
+
+
+async def test_media_downloaded_once_and_purged_media_not_requested_again(exporter, matrix):
+    matrix.media["bild1"] = b"png"
+    matrix.rooms[ROOM] = [image_event(1, "bild1"), image_event(2, "weg")]
+    await run(exporter)
+    d = exporter.storage.room_dir(NAME)
+    assert (d / "media" / "bild1.png").read_bytes() == b"png"
+    matrix.requests.clear()
+    await run(exporter)
+    assert matrix.count("/media/") == 0
+
+
+async def test_forbidden_room_creates_nothing(exporter):
+    out = [e async for e in exporter.export("!fremd:example.org")]
+    assert out[-1]["type"] == "error"
+    assert list(exporter.storage.root.iterdir()) == []
+
+
+async def test_corrupt_export_is_not_overwritten(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(1)]
+    await run(exporter)
+    f = exporter.storage.room_dir(NAME) / "events.jsonl"
+    f.write_text("{kaputt\n", encoding="utf-8")
+    assert (await run(exporter))[-1]["type"] == "error"
+    assert f.read_text(encoding="utf-8") == "{kaputt\n"
+
+
+async def test_old_html_is_rebuilt_without_matrix(exporter, matrix):
+    matrix.rooms[ROOM] = [text_event(1, "Hallo Archiv")]
+    await run(exporter)
+    d = exporter.storage.room_dir(NAME)
+    exporter.storage.save_state(d, {"room_id": ROOM, "room_name": "Alt"})
+    (d / "chat.html").write_text("alt", encoding="utf-8")
+    await matrix.server.close()
+    await exporter.ensure_current(NAME)
+    html = (d / "chat.html").read_text(encoding="utf-8")
+    assert "Hallo Archiv" in html and '"Alt"' in html

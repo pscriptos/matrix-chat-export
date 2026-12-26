@@ -27,9 +27,10 @@
 - **Matrix-Chaträume exportieren** — vollständiger Nachrichtenverlauf als HTML-Datei
 - **Medien-Download** — Bilder, Videos, Audio, Dateien und Sticker werden mitgespeichert
 - **E2E-Verschlüsselung** — Import von Megolm-Schlüsseln zum Entschlüsseln verschlüsselter Nachrichten
-- **Inkrementeller Export** — bei erneutem Export werden nur neue Nachrichten geladen
+- **Inkrementeller Export** — bei erneutem Export werden nur neue Nachrichten geladen. Nach einem Abbruch holt der nächste Export den Rest
+- **Eigenes Passwort** — die Weboberfläche und alle Exporte sind nur nach Anmeldung erreichbar
 - **ZIP-Download** — fertigen Export als ZIP-Archiv herunterladen
-- **Zwei Login-Methoden** — Anmeldung per Access Token oder Benutzername/Passwort
+- **Drei Login-Methoden** — Anmeldung im Browser über den Matrix-Server (SSO), per Benutzername/Passwort oder Access Token
 - **Session-Wiederherstellung** — bestehende Sitzungen werden automatisch wiederhergestellt
 
 ## Voraussetzungen
@@ -41,6 +42,7 @@
 ```bash
 git clone https://git.techniverse.net/scriptos/matrix-chat-export.git
 cd matrix-chat-export
+echo "APP_PASSWORD=ein-langes-passwort" > .env
 docker compose up -d
 ```
 
@@ -50,7 +52,9 @@ Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar.
 
 | Variable | Beschreibung | Standard |
 |----------|-------------|----------|
-| `TZ` | Zeitzone | `Europe/Berlin` |
+| `APP_PASSWORD` | Passwort für die Weboberfläche. Fehlt es, erzeugt die App bei jedem Start ein neues und schreibt es ins Log | – |
+| `PUBLIC_URL` | Öffentliche Adresse hinter einem Reverse Proxy, z. B. `https://export.example.com` | – |
+| `TZ` | Zeitzone, auch für die Uhrzeiten im Export | `Europe/Berlin` |
 | `LOG_LEVEL` | Log-Level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) | `INFO` |
 
 ### Volumes
@@ -62,8 +66,8 @@ Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar.
 
 ## Verwendung
 
-1. Anwendung im Browser öffnen
-2. Mit dem Matrix-Homeserver verbinden (Token oder Passwort)
+1. Anwendung im Browser öffnen und mit `APP_PASSWORD` anmelden
+2. Mit dem Matrix-Homeserver verbinden (im Browser, per Passwort oder Token)
 3. Optional: E2E-Schlüssel importieren (für verschlüsselte Räume)
 4. Raum auswählen und Export starten
 5. Export als HTML ansehen oder als ZIP herunterladen
@@ -71,9 +75,21 @@ Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar.
 > **Hinweis:** Es wird kein Admin-Token benötigt. Ein normaler Benutzer-Access-Token ist ausreichend.
 > Die Anwendung greift ausschließlich auf Räume zu, in denen der Benutzer Mitglied ist.
 
+## Sicherheit
+
+Im Datenverzeichnis liegen Chats, Schlüssel und der Matrix-Zugang im Klartext. Es gehört nicht in ein Repository
+und sollte nur für den Docker-Host lesbar sein. Von außen betreibst du die App am besten nur hinter HTTPS.
+
+## Entwicklung
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
 ## Technologie
 
-- **Backend:** Python 3.12, FastAPI, matrix-nio
+- **Backend:** Python 3.13, FastAPI, matrix-nio
 - **Container:** Docker mit Python-Slim Base Image
 
 

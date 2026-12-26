@@ -11,6 +11,8 @@ services:
     environment:
       - TZ=Europe/Berlin
       - LOG_LEVEL=INFO
+      # Password for the web interface, set it in .env
+      - APP_PASSWORD=${APP_PASSWORD:?Bitte APP_PASSWORD in .env setzen}
     networks:
       matrixexport_net:
         ipv4_address: 172.27.83.10
