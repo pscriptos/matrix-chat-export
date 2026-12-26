@@ -79,6 +79,8 @@ class Scheduler:
                 "last": self._load().get("last")}
 
     def start(self) -> None:
+        if started := self._load().get("running"):  # the app stopped during the last run
+            self._result(False, "Der Export wurde unterbrochen", started)
         self._task = asyncio.create_task(self._loop())
 
     async def close(self) -> None:
@@ -115,8 +117,7 @@ class Scheduler:
         rooms = [] if problem else await asyncio.to_thread(self.room_ids)
         if problem or not rooms:
             return self._result(False, problem or "Es gibt noch keine gesicherten Chats")
-        # Stays if the app stops in between
-        self._save(last={"time": now.isoformat(timespec="seconds"), "ok": False, "text": "Der Export wurde unterbrochen"})
+        self._save(running=now.isoformat(timespec="seconds"))
         logger.info("Automatischer Export von %d Chats", len(rooms))
         self.jobs.start(rooms)
         results = await self.jobs.wait(rooms)
@@ -129,7 +130,7 @@ class Scheduler:
             new = sum(job["new"] for job in results)
             self._result(True, f"{len(rooms)} Chats gesichert, {new} neue Ereignisse")
 
-    def _result(self, ok: bool, text: str) -> None:
+    def _result(self, ok: bool, text: str, moment: str = "") -> None:
         if not ok:
             logger.warning("Automatischer Export: %s", text)
-        self._save(last={"time": self._now().isoformat(timespec="seconds"), "ok": ok, "text": text})
+        self._save(running=None, last={"time": moment or self._now().isoformat(timespec="seconds"), "ok": ok, "text": text})

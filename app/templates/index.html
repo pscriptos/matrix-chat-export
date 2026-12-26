@@ -741,7 +741,7 @@ async function poll() {
         await loadChats().catch(() => {});
         ended.forEach(j => toast(jobName(j) + ": " + j.message, j.state === "error"));
         ended.filter(j => j.state === "done").forEach(j => state.news[j.room_id] = {new: 0, more: false});
-        api("/api/preferences").then(showPreferences).catch(() => {});
+        await api("/api/preferences").then(showPreferences).catch(() => {});
       }
       const changed = jobs.some(j => (before[j.room_id] || {}).state !== j.state);
       if (first || changed) render();
@@ -763,7 +763,7 @@ function showPreferences(prefs) {
   const plan = prefs.schedule, last = prefs.auto.last, moment = text => new Date(text).toLocaleString("de-DE", {dateStyle: "long", timeStyle: "short"}) + " Uhr";
   $("#auto-on").checked = plan.on;
   $("#auto-every").value = plan.every;
-  $("#auto-time").value = plan.time;
+  if (document.activeElement !== $("#auto-time")) $("#auto-time").value = plan.time;  // not while typing
   $("#auto-state").className = "badge " + (plan.on ? "ok" : "");
   $("#auto-state").textContent = plan.on ? "Eingeschaltet" : "Aus";
   $("#auto-next").textContent = plan.on ? "Nächster Export: " + moment(prefs.auto.next) : "Zurzeit sicherst du nur von Hand.";
@@ -878,7 +878,9 @@ const saveSchedule = () => {
   savePreferences({schedule: {on: $("#auto-on").checked, every: $("#auto-every").value, time: $("#auto-time").value}})
     .then(() => toast("Gespeichert"), fail);
 };
-["#auto-on", "#auto-every", "#auto-time"].forEach(f => $(f).onchange = saveSchedule);
+["#auto-on", "#auto-every"].forEach(f => $(f).onchange = saveSchedule);
+let typing;  // hours and minutes are reported one by one
+$("#auto-time").onchange = () => { clearTimeout(typing); typing = setTimeout(saveSchedule, 1000); };
 $("#schedule").onsubmit = e => e.preventDefault();
 $("#cli-on").onchange = e => savePreferences({cli: e.target.checked}).then(() => toast("Gespeichert"), fail);
 $("#media-days").onchange = e => savePreferences({media_days: Number(e.target.value)}).then(() => toast("Gespeichert"), fail);
@@ -951,6 +953,15 @@ $("#nav-toggle").onclick = () => stored("nav", document.documentElement.classLis
     await loadSession();
     poll();
   } catch (e) { fail(e); }
+  // Notice exports that the schedule or the command line has started
+  setInterval(async () => {
+    if (polling || document.hidden) return;
+    const jobs = await api("/api/jobs").catch(() => []);
+    if (jobs.some(j => ACTIVE.includes(j.state))) return poll();
+    if (!jobs.some(j => (state.jobs[j.room_id] || {}).finished !== j.finished)) return;
+    state.jobs = Object.fromEntries(jobs.map(j => [j.room_id, j]));  // started and finished in between
+    try { await loadChats(); showPreferences(await api("/api/preferences")); render(); loadNews(); } catch (e) { /* next time */ }
+  }, 15000);
   if (problem) { openConnect(); message("#connect-msg", problem, true); }
 })();
 </script>

@@ -105,3 +105,22 @@ async def test_unreachable_server_is_tried_again(auto):
     auto.clock, auto.session["status"] = at("2026-12-28T10:00"), "unreachable"
     await auto.check()
     assert "nicht erreichbar" in auto.info()["last"]["text"]
+
+
+async def test_running_export_is_no_problem_but_a_crash_is(auto):
+    auto._save(last={"ok": True, "text": "alt", "time": "x"})
+    auto.clock = at("2026-12-27T03:15")
+    seen, wait = [], auto.jobs_fake.wait
+
+    async def watch(rooms):
+        seen.append((auto.info()["last"]["ok"], auto._load()["running"]))
+        return await wait(rooms)
+
+    auto.jobs_fake.wait = watch
+    await auto.check()
+    assert seen[0][0] is True and seen[0][1]
+    assert auto.info()["last"]["ok"] and auto._load()["running"] is None
+    auto._save(running="2026-12-28T03:15:00+01:00")
+    auto.start()
+    await auto.close()
+    assert "unterbrochen" in auto.info()["last"]["text"] and auto.info()["last"]["time"].startswith("2026-12-28")
