@@ -19,6 +19,9 @@ class FakeMatrix:
         self.fail_from_page: int | None = None
         self.expire_from_page: int | None = None
         self.empty_first_page = False
+        self.account_data: dict[str, dict] = {}
+        self.backup: dict | None = None
+        self.backup_rooms: dict = {}
         self.requests: list[str] = []
         self.logins: list[dict] = []
         self.server: TestServer | None = None
@@ -33,6 +36,9 @@ class FakeMatrix:
         app.router.add_get(p + "/joined_rooms", self.joined)
         app.router.add_get(p + "/rooms/{room}/state", self.get_state)
         app.router.add_get(p + "/rooms/{room}/messages", self.messages)
+        app.router.add_get(p + "/user/{user}/account_data/{type}", self.get_account_data)
+        app.router.add_get(p + "/room_keys/version", self.backup_version)
+        app.router.add_get(p + "/room_keys/keys", self.backup_keys)
         app.router.add_get("/_matrix/client/v1/media/download/{server}/{id}", self.download)
         self.server = TestServer(app)
         await self.server.start_server()
@@ -99,6 +105,25 @@ class FakeMatrix:
         if start + 10 < len(newest_first):
             body["end"] = str(start + 10)
         return web.json_response(body)
+
+    def _found(self, data):
+        if data is None:
+            return web.json_response({"errcode": "M_NOT_FOUND", "error": "Not found"}, status=404)
+        return web.json_response(data)
+
+    async def get_account_data(self, request):
+        self._auth(request)
+        assert request.match_info["user"] == self.user
+        return self._found(self.account_data.get(request.match_info["type"]))
+
+    async def backup_version(self, request):
+        self._auth(request)
+        return self._found(self.backup)
+
+    async def backup_keys(self, request):
+        self._auth(request)
+        assert request.query["version"] == self.backup["version"]
+        return self._found({"rooms": self.backup_rooms})
 
     async def download(self, request):
         self._auth(request)

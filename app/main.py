@@ -206,6 +206,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         text = f"{count} neue Schlüssel importiert" if count else "Alle Schlüssel aus der Datei waren schon vorhanden"
         return {"imported": count, "message": text}
 
+    @app.post("/api/restore-backup")
+    async def restore_backup(request: Request):
+        recovery_key = required(await json_body(request), "recovery_key", "Der Wiederherstellungsschlüssel")
+        not_while_exporting()
+        result = await session.restore_backup(recovery_key)
+        text = f"{result['imported']} neue Schlüssel geholt, {session.key_count} sind jetzt vorhanden"
+        if result["failed"]:
+            text += f". {result['failed']} im Backup waren nicht lesbar"
+        return {**result, "message": text}
+
     # --- rooms and export ---
 
     @app.get("/api/rooms/stream")

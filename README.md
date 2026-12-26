@@ -26,7 +26,7 @@
 
 - **Matrix-Chaträume exportieren** — vollständiger Nachrichtenverlauf als HTML-Datei
 - **Medien-Download** — Bilder, Videos, Audio, Dateien und Sticker werden mitgespeichert
-- **E2E-Verschlüsselung** — Import von Megolm-Schlüsseln zum Entschlüsseln verschlüsselter Nachrichten
+- **E2E-Verschlüsselung** — holt die Schlüssel mit deinem Wiederherstellungsschlüssel (beginnt mit `Es`) aus dem Backup auf dem Matrix-Server, alternativ aus einer exportierten Schlüsseldatei
 - **Inkrementeller Export** — bei erneutem Export werden nur neue Nachrichten geladen. Nach einem Abbruch holt der nächste Export den Rest
 - **Eigenes Passwort** — die Weboberfläche und alle Exporte sind nur nach Anmeldung erreichbar
 - **ZIP-Download** — fertigen Export als ZIP-Archiv herunterladen
@@ -68,7 +68,7 @@ Die Anwendung ist anschließend unter `http://<host>:8092` erreichbar.
 
 1. Anwendung im Browser öffnen und mit `APP_PASSWORD` anmelden
 2. Mit dem Matrix-Homeserver verbinden (im Browser, per Passwort oder Token)
-3. Optional: E2E-Schlüssel importieren (für verschlüsselte Räume)
+3. Für verschlüsselte Räume: Wiederherstellungsschlüssel eingeben
 4. Raum auswählen und Export starten
 5. Export als HTML ansehen oder als ZIP herunterladen
 

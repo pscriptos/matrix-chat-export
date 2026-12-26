@@ -25,7 +25,7 @@ async def user(web):
 
 @pytest.mark.parametrize("method,path", [
     ("GET", "/api/session"), ("GET", "/api/rooms/stream"), ("GET", "/api/exports"),
-    ("POST", "/api/export"), ("POST", "/api/connect"), ("POST", "/api/import-keys"),
+    ("POST", "/api/export"), ("POST", "/api/connect"), ("POST", "/api/import-keys"), ("POST", "/api/restore-backup"),
     ("DELETE", "/api/exports/x"), ("GET", "/api/exports/x/zip"), ("GET", "/exports/x/chat.html"),
     ("GET", "/api/sso/callback"), ("GET", "/exports/x/media/y"), ("GET", "/%61pi/exports"),
 ])
@@ -130,7 +130,7 @@ async def test_progress_of_unknown_room(user):
 
 @pytest.mark.parametrize("body", [b"kein json", b"[]", b"{}", b'{"homeserver": 5}'])
 async def test_bad_input_is_no_server_error(user, body):
-    for path in ("/api/connect", "/api/export", "/api/login", "/api/sso/start"):
+    for path in ("/api/connect", "/api/restore-backup", "/api/export", "/api/login", "/api/sso/start"):
         assert (await user.post(path, content=body)).status_code < 500
 
 

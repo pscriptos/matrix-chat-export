@@ -15,6 +15,7 @@ from nio import AsyncClient, AsyncClientConfig, Event, MegolmEvent
 from nio.crypto import Olm
 from nio.exceptions import EncryptionError
 
+from app import backup
 from app.media import as_dict, split_mxc
 from app.storage import atomic_write
 
@@ -190,9 +191,13 @@ class MatrixSession:
         count = 0
         with olm.store.database.atomic():
             for session in sessions:
-                if olm.inbound_group_store.add(session):
-                    olm.store.save_inbound_group_session(session)
-                    count += 1
+                known = olm.inbound_group_store.get(session.room_id, session.sender_key, session.id)
+                # A session only decrypts from its first index on, so the lower one is better.
+                if known and known.first_known_index <= session.first_known_index:
+                    continue
+                olm.inbound_group_store.add(session)
+                olm.store.save_inbound_group_session(session)
+                count += 1
         return count
 
     async def login_token(self, homeserver, token: str) -> dict:
@@ -291,9 +296,70 @@ class MatrixSession:
             except (EncryptionError, ValueError, KeyError, TypeError) as e:
                 logger.info("Schlüsselimport fehlgeschlagen: %s", type(e).__name__)
                 raise MatrixError("Import nicht möglich. Datei oder Passphrase stimmt nicht.") from e
-            count = await asyncio.to_thread(self._add_sessions, self.olm, sessions)
-            self.key_count += count
-            return count
+            return await self._save_sessions(sessions)
+
+    async def _save_sessions(self, sessions: list) -> int:
+        count = await asyncio.to_thread(self._add_sessions, self.olm, sessions)
+        self.key_count = sum(1 for _ in self.olm.inbound_group_store)
+        return count
+
+    async def _get_optional(self, path: str, **kwargs) -> dict:
+        try:
+            return as_dict(await self.request("GET", path, **kwargs))
+        except MatrixError as e:
+            if e.status == 404:
+                return {}
+            raise
+
+    async def restore_backup(self, recovery_key: str) -> dict:
+        """Fetch all keys from the backup on the server. The recovery key is not stored."""
+        if not self.olm:
+            raise MatrixError("Nicht mit Matrix verbunden")
+        try:
+            key = backup.decode_recovery_key(recovery_key)
+        except backup.BadKey:
+            raise MatrixError("Der Schlüssel ist unvollständig oder enthält einen Tippfehler. "
+                              "Er beginnt mit „Es“ und besteht meist aus 12 Vierergruppen.") from None
+        async with self._key_lock:
+            version = await self._get_optional(f"{API}/room_keys/version")
+            if version.get("algorithm") != backup.BACKUP_ALGORITHM or not version.get("version"):
+                raise MatrixError("Auf deinem Matrix-Server liegt kein Schlüssel-Backup. "
+                                  "Du kannst es in Element in den Einstellungen einschalten.")
+            private_key = await self._backup_key(key, version)
+            data = as_dict(await self.request("GET", f"{API}/room_keys/keys",
+                                              params={"version": str(version["version"])}))
+            entries, failed = await asyncio.to_thread(backup.decrypt_sessions, private_key, data.get("rooms"))
+
+            def convert() -> list:
+                return [Olm._import_group_session(e["session_key"], e["ed25519"], e["sender_key"], e["room_id"],
+                                                  e["chain"]) for e in entries]
+            converted = await asyncio.to_thread(convert)
+            sessions = [s for s in converted if s]
+            imported = await self._save_sessions(sessions)
+        logger.info("Schlüssel-Backup: %d neu, %d gesamt, %d nicht lesbar", imported, len(converted) + failed,
+                    failed + len(converted) - len(sessions))
+        return {"imported": imported, "total": len(converted) + failed,
+                "failed": failed + len(converted) - len(sessions)}
+
+    async def _backup_key(self, key: bytes, version: dict) -> bytes:
+        if backup.opens_backup(key, version):
+            return key
+        wrong = MatrixError("Dieser Schlüssel gehört nicht zum aktuellen Schlüssel-Backup deines Kontos")
+        account = f"{API}/user/{quote(self.user_id, safe='')}/account_data/"
+        encrypted = as_dict((await self._get_optional(account + backup.BACKUP_SECRET)).get("encrypted"))
+        default = (await self._get_optional(account + "m.secret_storage.default_key")).get("key")
+        for key_id in sorted(encrypted, key=lambda k: k != default):
+            description = await self._get_optional(account + quote(f"m.secret_storage.key.{key_id}", safe=""))
+            try:
+                if not backup.key_matches(key, description):
+                    continue
+                secret = backup.decrypt_secret(key, backup.BACKUP_SECRET, as_dict(encrypted[key_id]))
+                private_key = backup.decode_base64(secret)
+                if len(private_key) == 32 and backup.opens_backup(private_key, version):
+                    return private_key
+            except (ValueError, KeyError, TypeError):
+                continue
+        raise wrong
 
     def decrypt(self, event: dict, room_id: str) -> dict | None:
         """Decrypted copy of a stored m.room.encrypted event, or None."""

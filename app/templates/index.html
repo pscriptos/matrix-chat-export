@@ -215,14 +215,21 @@ h1 span { color: var(--accent); }
 
   <!-- STEP 2: Import Keys -->
   <div class="card disabled" id="card-keys">
-    <h2><span class="num" id="step2-icon">2</span> E2E-Schlüssel importieren</h2>
+    <h2><span class="num" id="step2-icon">2</span> Nachrichten entschlüsseln</h2>
 
-    <div class="note">
-      <strong>Wichtig:</strong> Exportiere deine E2E-Schlüssel aus Element:
-      Einstellungen &rarr; Sicherheit &rarr; &quot;E2E-Raumschlüssel exportieren&quot;.
-      Die exportierte Datei und das Passwort werden hier benötigt.
+    <div class="form-row">
+      <label for="recovery-key">Dein Wiederherstellungsschlüssel (beginnt mit „Es“)</label>
+      <input type="password" id="recovery-key" placeholder="Es.. .... .... ...." autocomplete="off" spellcheck="false">
+    </div>
+    <div class="note">Das ist der Schlüssel, mit dem du auch in Element deine Nachrichten freischaltest.
+      Er wird nur einmal benutzt und nicht gespeichert.</div>
+    <div class="btn-row" style="margin-bottom:16px">
+      <button class="btn" id="btn-restore" onclick="doRestore()">Schlüssel holen</button>
+      <button class="btn secondary" onclick="skipKeys()">Überspringen</button>
     </div>
 
+    <details>
+    <summary style="cursor:pointer;font-size:13px;color:var(--text2);margin-bottom:12px">Stattdessen eine exportierte Schlüsseldatei mit Passphrase verwenden</summary>
     <div class="form-row">
       <label>Schlüsseldatei (.txt)</label>
       <input type="file" id="key-file" accept=".txt,.key">
@@ -233,9 +240,9 @@ h1 span { color: var(--accent); }
     </div>
 
     <div class="btn-row">
-      <button class="btn" id="btn-import" onclick="doImportKeys()">Schlüssel importieren</button>
-      <button class="btn secondary" onclick="skipKeys()">Überspringen (ohne E2E)</button>
+      <button class="btn" id="btn-import" onclick="doImportKeys()">Datei importieren</button>
     </div>
+    </details>
     <div class="status" id="keys-status"></div>
   </div>
 
@@ -377,7 +384,7 @@ function showSession(data) {
   stepDone(1);
   document.getElementById("card-keys").classList.remove("disabled");
   if (data.keys > 0) {
-    setStatus("keys-status", "success", data.keys + " Schlüssel vorhanden. Für neuere Nachrichten kannst du jederzeit einen aktuellen Schlüsselexport importieren.");
+    setStatus("keys-status", "success", data.keys + " Schlüssel vorhanden. Für neuere Nachrichten hol sie mit deinem Wiederherstellungsschlüssel einfach noch einmal.");
     stepDone(2);
     enableRooms();
   }
@@ -386,6 +393,36 @@ function showSession(data) {
 async function doDisconnect() {
   await fetch("/api/disconnect", {method: "POST"});
   location.reload();
+}
+
+async function doRestore() {
+  var btn = document.getElementById("btn-restore");
+  var input = document.getElementById("recovery-key");
+  if (!input.value.trim()) {
+    setStatus("keys-status", "error", "Bitte den Wiederherstellungsschlüssel eingeben");
+    input.focus();
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Hole Schlüssel …";
+  setStatus("keys-status", "info", "Das kann bei vielen Schlüsseln einen Moment dauern.");
+  try {
+    var resp = await fetch("/api/restore-backup", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({recovery_key: input.value})
+    });
+    var data = await resp.json();
+    if (!resp.ok) throw new Error(data.detail || "Schlüssel konnten nicht geholt werden");
+    input.value = "";
+    setStatus("keys-status", "success", data.message);
+    stepDone(2);
+    enableRooms();
+  } catch (e) {
+    setStatus("keys-status", "error", e.message);
+  }
+  btn.disabled = false;
+  btn.textContent = "Schlüssel holen";
 }
 
 async function doImportKeys() {
@@ -428,7 +465,7 @@ async function doImportKeys() {
   }
 
   btn.disabled = false;
-  btn.textContent = "Schlüssel importieren";
+  btn.textContent = "Datei importieren";
 }
 
 function skipKeys() {
@@ -662,6 +699,7 @@ function onEnter(ids, fn) {
 }
 onEnter(["hs-url", "username", "password", "access-token"], doConnect);
 onEnter(["key-passphrase"], doImportKeys);
+onEnter(["recovery-key"], doRestore);
 
 // Init
 (async function() {
