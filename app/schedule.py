@@ -81,6 +81,7 @@ class Scheduler:
     def start(self) -> None:
         if started := self._load().get("running"):  # the app stopped during the last run
             self._result(False, "Der Export wurde unterbrochen", started)
+            self.jobs.note("Die App wurde während des automatischen Exports beendet")
         self._task = asyncio.create_task(self._loop())
 
     async def close(self) -> None:
@@ -116,10 +117,12 @@ class Scheduler:
                    "unreachable": "Der Matrix-Server war nicht erreichbar"}.get(status)
         rooms = [] if problem else await asyncio.to_thread(self.room_ids)
         if problem or not rooms:
-            return self._result(False, problem or "Es gibt noch keine gesicherten Chats")
+            problem = problem or "Es gibt noch keine gesicherten Chats"
+            self.jobs.note(problem)
+            return self._result(False, problem)
         self._save(running=now.isoformat(timespec="seconds"))
         logger.info("Automatischer Export von %d Chats", len(rooms))
-        self.jobs.start(rooms)
+        self.jobs.start(rooms, "auto")
         results = await self.jobs.wait(rooms)
         bad = [job for job in results if job["state"] != "done" or job["attention"]]
         if len(results) < len(rooms) or bad:

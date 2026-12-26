@@ -30,9 +30,13 @@ def test_slots(every, now, last, following):
 
 class FakeJobs:
     def __init__(self):
-        self.started, self.state, self.attention = [], "done", False
+        self.started, self.state, self.attention, self.notes = [], "done", False, []
 
-    def start(self, rooms):
+    def note(self, message):
+        self.notes.append(message)
+
+    def start(self, rooms, origin):
+        assert origin == "auto"
         self.started.append(rooms)
 
     async def wait(self, rooms):
@@ -93,6 +97,7 @@ async def test_problems_are_reported(auto):
     auto.clock, auto.session["status"] = at("2026-12-28T03:15"), "expired"
     await auto.check()
     assert "abgelaufen" in auto.info()["last"]["text"] and len(auto.jobs_fake.started) == 1
+    assert len(auto.jobs_fake.notes) == 1 and "abgelaufen" in auto.jobs_fake.notes[0]
 
 
 async def test_unreachable_server_is_tried_again(auto):

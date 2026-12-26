@@ -38,6 +38,7 @@
 - **Alle aktualisieren** — sichert alle Chats der Liste nacheinander, mit Fortschritt und Abbrechen
 - **Automatik** — sichert alle Chats täglich, wöchentlich, monatlich, alle drei oder sechs Monate, direkt in der Weboberfläche einstellbar
 - **Chatansicht** — beginnt bei den neuesten Nachrichten und lädt beim Scrollen nach. Die Suche findet Text, Bildtexte und Dateinamen im ganzen Chat, Bilder, Videos und Audio öffnen sich in einer Großansicht. Funktioniert auch offline aus dem ZIP
+- **Protokoll** — zeigt zu den letzten 100 Exporten, was wann passiert ist, bei laufenden Exporten live
 - **Kommandozeile** — für eigene Skripte, lässt sich in der Weboberfläche ein- und ausschalten
 - **Eigenes Passwort** — die Weboberfläche und alle Exporte sind nur nach Anmeldung erreichbar
 - **ZIP-Download** — fertigen Export als ZIP-Archiv herunterladen
@@ -83,7 +84,7 @@ docker compose up -d
 | Pfad (Container) | Beschreibung |
 |-------------------|-------------|
 | `/app/exports` | Gespeicherte Chat-Exporte |
-| `/app/store` | Matrix-Sitzung, Schlüssel und Einstellungen |
+| `/app/store` | Matrix-Sitzung, Schlüssel, Einstellungen und Protokoll |
 
 ## Erste Schritte
 
@@ -137,7 +138,7 @@ Auf dem Handy wandert die Navigation nach unten, helles und dunkles Design gibt 
 
 ![Automatik mit Rhythmus, Uhrzeit und Kommandozeile](docs/screenshots/automatik.png)
 
-Unter „Automatik“ einschalten, Rhythmus und Uhrzeit wählen, fertig. Die Zeit richtet sich nach `TZ`. War die App zum geplanten Zeitpunkt aus, holt sie den Export beim nächsten Start nach. Gab es Probleme, steht das auf der Übersicht.
+Unter „Automatik“ einschalten, Rhythmus und Uhrzeit wählen, fertig. Die Zeit richtet sich nach `TZ`. War die App zum geplanten Zeitpunkt aus, holt sie den Export beim nächsten Start nach. Gab es Probleme, steht das auf der Übersicht, Einzelheiten findest du unter „Protokoll“.
 
 Dafür einmal unter „Konto“ einrichten:
 
@@ -145,6 +146,12 @@ Dafür einmal unter „Konto“ einrichten:
 2. **Wiederherstellungsschlüssel eingeben** und „Für automatische Exporte merken“ eingeschaltet lassen.
 
 Löscht dein Server Medien nach einer Frist, exportiere deutlich öfter als diese Frist. Dann schadet auch ein ausgefallener Lauf nicht.
+
+### Protokoll
+
+![Protokoll mit den Schritten eines Exports](docs/screenshots/protokoll.png)
+
+Unter „Protokoll“ steht zu den letzten 100 Exporten, was wann passiert ist, auch zu automatischen. Läuft gerade einer, siehst du live mit. Löschst du einen Chat, verschwinden auch seine Einträge.
 
 ### Kommandozeile
 

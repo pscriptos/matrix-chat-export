@@ -104,6 +104,22 @@ a.item:focus-visible { outline-offset: -2px; }
   .item:not(.room) .num { text-align: left; }
   .item:not(.room) .num:last-child { text-align: right; }
 }
+.run { border-top: 1px solid var(--border); }
+.run:first-child { border-top: 0; }
+.run summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 14px; padding: 12px 16px; color: inherit; font-weight: 400; }
+.run summary:hover { background: var(--surface-2); }
+.run summary:focus-visible { outline-offset: -2px; }
+.run summary::before { content: ""; width: 7px; height: 7px; flex: none; border: solid var(--dim); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.run[open] summary::before { transform: rotate(45deg); }
+.run summary::-webkit-details-marker { display: none; }
+.run .item-title { flex: 1 1 260px; }
+.lines { list-style: none; padding: 2px 16px 14px 37px; font-size: .85rem; }
+.lines li { display: flex; gap: 14px; padding: 2px 0; }
+.lines time { flex: none; color: var(--dim); font-variant-numeric: tabular-nums; }
+.lines span { min-width: 0; overflow-wrap: anywhere; }
+.lines .warning span { color: var(--warn); }
+.lines .error span { color: var(--err); }
+.lines .done span { color: var(--ok); }
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 20px; font-size: .72rem; font-weight: 600; white-space: nowrap; background: var(--surface-2); color: var(--dim); }
 .badge.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
 .badge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
@@ -195,6 +211,8 @@ dialog::backdrop { background: rgb(10 12 20 / .55); backdrop-filter: blur(3px); 
   .sidebar-head, .sidebar-foot { display: none; }
   .nav { flex-direction: row; }
   .nav a { flex: 1; flex-direction: column; gap: 2px; padding: 6px 0; font-size: .62rem; min-width: 0; }
+  .nav [data-short] { font-size: 0; }
+  .nav [data-short]::after { content: attr(data-short); font-size: .62rem; }
   .main { padding: 14px 12px 90px; }
   .topbar h1 { font-size: 1.25rem; }
   .tiles { grid-template-columns: 1fr 1fr; }
@@ -220,8 +238,9 @@ dialog::backdrop { background: rgb(10 12 20 / .55); backdrop-filter: blur(3px); 
       <a href="#chats" title="Chats"><i data-icon="chat"></i><span>Chats</span></a>
       <a href="#rooms" title="Räume"><i data-icon="plus"></i><span>Räume</span></a>
       <a href="#auto" title="Automatik"><i data-icon="clock"></i><span>Automatik</span></a>
+      <a href="#log" title="Protokoll"><i data-icon="list"></i><span>Protokoll</span></a>
       <a href="#account" title="Konto"><i data-icon="user"></i><span>Konto</span></a>
-      <a href="#settings" title="Einstellungen"><i data-icon="sliders"></i><span>Einstellungen</span></a>
+      <a href="#settings" title="Einstellungen"><i data-icon="sliders"></i><span data-short="Optionen">Einstellungen</span></a>
     </nav>
     <div class="sidebar-foot">
       <div class="account" id="account-state"><span></span></div>
@@ -244,6 +263,11 @@ dialog::backdrop { background: rgb(10 12 20 / .55); backdrop-filter: blur(3px); 
       <div class="stack" id="running"></div>
       <div class="section-head"><h2 class="section">Deine Chats</h2><a href="#chats">Alle ansehen</a></div>
       <div id="recent"></div>
+    </section>
+
+    <section class="view" id="view-log">
+      <div class="list" id="log" hidden></div>
+      <div id="log-empty"></div>
     </section>
 
     <section class="view" id="view-chats">
@@ -399,6 +423,7 @@ const ICONS = {
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   drive: '<path d="M5 5h14l3 8v6H2v-6zM2 13h20M6 16h.01M10 16h.01"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
@@ -409,10 +434,10 @@ const ICONS = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   star: '<path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.800z"/>',
 };
-const VIEWS = {overview: "Übersicht", chats: "Chats", rooms: "Räume", auto: "Automatik", account: "Konto", settings: "Einstellungen"};
+const VIEWS = {overview: "Übersicht", chats: "Chats", rooms: "Räume", auto: "Automatik", log: "Protokoll", account: "Konto", settings: "Einstellungen"};
 const ACTIVE = ["waiting", "running"];
 const ROOMS_SHOWN = 25;
-const state = {session: {status: "loading"}, chats: [], news: {}, newsState: "", jobs: {}, prefs: {favorites: [], schedule: {}, auto: {}, media_days: 0}, rooms: null, filter: "all"};
+const state = {session: {status: "loading"}, chats: [], news: {}, newsState: "", jobs: {}, prefs: {favorites: [], schedule: {}, auto: {}, media_days: 0}, rooms: null, filter: "all", log: null};
 const num = n => Number(n || 0).toLocaleString("de-DE");
 const count = (n, one, many) => num(n) + " " + (n === 1 ? one : many);
 const size = b => b >= 1e9 ? (b / 1e9).toLocaleString("de-DE", {maximumFractionDigits: 1}) + " GB" : num(Math.max(1, Math.round(b / 1e6))) + " MB";
@@ -668,6 +693,51 @@ $("#main-action").onclick = () => anyActive() ? api("/api/export/cancel", {}).ca
 
 function render() { drawNotice(); drawAction(); drawTiles(); drawRunning(); drawRecent(); drawChats(); drawRooms(); }
 
+// --- log ---
+
+const STATES = {waiting: ["", "Wartet"], running: ["accent", "Läuft"], done: ["ok", "Fertig"], error: ["err", "Fehler"], cancelled: ["", "Abgebrochen"]};
+const ORIGINS = {auto: "Automatik", cli: "Kommandozeile"};
+const runKey = run => run.room_id + "|" + run.started;
+const logOpen = new Set();
+function drawLog() {
+  const runs = state.log || [];
+  $("#log").hidden = !runs.length;
+  $("#log-empty").replaceChildren(...(state.log && !runs.length ? [empty("list", "Noch kein Export protokolliert. Ab jetzt steht hier zu jedem Export, was passiert ist.")] : []));
+  $("#log").replaceChildren(...runs.map(run => {
+    const box = el("details", "run"), head = el("summary"), title = el("span", "item-title"), key = runKey(run);
+    const start = new Date(run.started * 1000), [cls, text] = run.state === "done" && run.attention ? ["warn", "Bitte prüfen"] : STATES[run.state] || STATES.error;
+    title.append(el("b", "", run.room_id ? jobName({room_id: run.room_id, room_name: run.name}) : "Automatischer Export"), badge(cls, text));
+    if (ORIGINS[run.origin] && run.room_id) title.append(badge("", ORIGINS[run.origin]));
+    head.append(title, el("span", "num", day(start) + ", " + start.toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"}) + " Uhr"));
+    box.dataset.key = key;
+    box.open = logOpen.has(key);
+    box.ontoggle = () => { logOpen[box.open ? "add" : "delete"](key); };
+    const lines = el("ol", "lines");
+    fillLines(lines, run);
+    box.append(head, lines);
+    return box;
+  }));
+}
+function fillLines(list, run) {
+  list.replaceChildren(...run.lines.map(line => {
+    const row = el("li", line.kind);
+    row.append(el("time", "", new Date(line.time * 1000).toLocaleTimeString("de-DE")), el("span", "", line.text));
+    return row;
+  }));
+}
+async function loadLog() {
+  try { state.log = await api("/api/log"); } catch (e) { return fail(e); }
+  state.log.filter(r => r.state === "running").forEach(r => logOpen.add(runKey(r)));
+  drawLog();
+}
+async function followLog() {  // only the lines change, so that nothing jumps or closes while reading
+  const runs = await api("/api/log?running=true").catch(() => []);
+  runs.forEach(run => {
+    const box = [...document.querySelectorAll("#log .run")].find(b => b.dataset.key === runKey(run));
+    if (box) fillLines(box.querySelector(".lines"), run);
+  });
+}
+
 // --- navigation ---
 
 const view = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
@@ -683,6 +753,7 @@ function showView() {
   scrollTo(0, 0);
   render();
   if (name === "rooms") loadRooms();
+  if (name === "log") loadLog();
 }
 window.addEventListener("hashchange", showView);
 
@@ -750,6 +821,7 @@ async function poll() {
         const row = [...document.querySelectorAll(".live")].find(r => r.dataset.room === j.room_id);
         if (row) drawProgress(row, j);
       });
+      if (view() === "log") await (first || changed || ended.length ? loadLog() : followLog());
       if (!anyActive()) break;
       await new Promise(r => setTimeout(r, 800));
     }
@@ -961,7 +1033,7 @@ $("#nav-toggle").onclick = () => stored("nav", document.documentElement.classLis
     if (jobs.some(j => ACTIVE.includes(j.state))) return poll();
     if (!jobs.some(j => (state.jobs[j.room_id] || {}).finished !== j.finished)) return;
     state.jobs = Object.fromEntries(jobs.map(j => [j.room_id, j]));  // started and finished in between
-    try { await loadChats(); showPreferences(await api("/api/preferences")); render(); loadNews(); } catch (e) { /* next time */ }
+    try { await loadChats(); showPreferences(await api("/api/preferences")); render(); loadNews(); if (view() === "log") loadLog(); } catch (e) { /* next time */ }
   }, 15000);
   if (problem) { openConnect(); message("#connect-msg", problem, true); }
 })();

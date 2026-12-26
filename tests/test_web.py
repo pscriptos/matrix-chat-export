@@ -40,7 +40,7 @@ async def connect(client, matrix):
 
 
 @pytest.mark.parametrize("method,path", [
-    ("GET", "/api/jobs"), ("GET", "/api/news"), ("GET", "/api/preferences"), ("POST", "/api/preferences"),
+    ("GET", "/api/jobs"), ("GET", "/api/log"), ("GET", "/api/news"), ("GET", "/api/preferences"), ("POST", "/api/preferences"),
     ("POST", "/api/export/cancel"), ("POST", "/api/forget-backup"),
     ("GET", "/api/session"), ("GET", "/api/rooms/stream"), ("GET", "/api/exports"),
     ("POST", "/api/export"), ("POST", "/api/connect"), ("POST", "/api/import-keys"), ("POST", "/api/restore-backup"),
@@ -186,6 +186,41 @@ async def test_queue_shows_every_chat_and_can_be_cancelled(user, matrix):
     assert [e["room_id"] for e in (await user.get("/api/exports")).json()] == [other]
 
 
+async def test_log_keeps_every_message(user, matrix, tmp_path):
+    await connect(user, matrix)
+    other = "!zwei:example.org"
+    matrix.rooms[ROOM] = [text_event(n) for n in range(60)] + [image_event(100, "fehlt")]
+    matrix.rooms[other] = [text_event(1)]
+    await user.post("/api/export", json={"room_ids": [ROOM, other]})
+    running = (await user.get("/api/log?running=true")).json()
+    assert {run["room_id"] for run in running} == {ROOM, other} and all(run["finished"] is None for run in running)
+    await finished(user)
+    assert (await user.get("/api/log?running=true")).json() == []
+    runs = {run["room_id"]: run for run in (await user.get("/api/log")).json()}
+    run = runs[ROOM]
+    assert len(runs) == 2 and run["name"] == "Testraum" and run["state"] == "done" and run["origin"] == "web"
+    texts = [line["text"] for line in run["lines"]]
+    assert texts[0].startswith("Starte") and texts[-1].startswith("Fertig") and any("auf dem Server nicht mehr" in t for t in texts)
+    assert sum("Ereignisse geladen" in t for t in texts) == 1  # a counter, not one line per page
+    # A deleted chat leaves no trace in the log
+    await user.delete("/api/exports/raum_example_org")
+    assert [run["room_id"] for run in (await user.get("/api/log")).json()] == [other]
+
+
+async def test_damaged_log_is_no_problem(user, tmp_path):
+    for content in ("kaputt", "{}", '["x", 1]'):
+        (tmp_path / "store" / "export_log.json").write_text(content)
+        assert (await user.get("/api/log")).json() == []
+
+
+def test_log_is_limited(tmp_path):
+    from app.exportlog import KEEP, ExportLog
+    log = ExportLog(tmp_path / "log.json")
+    for n in range(KEEP + 5):
+        log.add({"n": n})
+    assert len(log.load()) == KEEP and log.load()[0] == {"n": KEEP + 4}
+
+
 @pytest.mark.parametrize("body", [{}, {"room_ids": []}, {"room_ids": "!a:b"}, {"room_ids": ["raum_ordner"]}])
 async def test_export_needs_room_ids(user, matrix, body):
     await connect(user, matrix)
@@ -271,6 +306,7 @@ async def test_automatic_export_runs_in_the_app(user, matrix, tmp_path, monkeypa
                 break
             await asyncio.sleep(0.02)
         assert last["ok"] and "1 neue" in last["text"]
+        assert [run["origin"] for run in (await user.get("/api/log")).json()] == ["auto", "web"]
 
 
 async def test_wrong_schedule_falls_back(user):

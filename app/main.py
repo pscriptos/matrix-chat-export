@@ -20,6 +20,7 @@ from app.auth import COOKIE, LIFETIME, Auth, AuthMiddleware
 from app.cli import USER_AGENT
 from app.config import Settings
 from app.exporter import Busy, Exporter
+from app.exportlog import ExportLog
 from app.jobs import Jobs
 from app.matrix import AuthExpired, MatrixError, MatrixSession
 from app.media import sniff_type
@@ -79,7 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     session = MatrixSession(store)
     exporter = Exporter(storage, session, settings.tz)
     auth = Auth(settings.app_password, store / "app_secret")
-    jobs = Jobs(exporter)
+    jobs = Jobs(exporter, ExportLog(store / "export_log.json"))
     overview = Overview(storage, session, settings.tz)
     preferences = Preferences(store / "preferences.json")
     scheduler = Scheduler(store / "schedule.json", settings.tz, jobs, lambda: preferences.load()["schedule"],
@@ -278,7 +279,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(400, "Bitte mindestens einen Chat auswählen")
         if not session.credentials:
             raise HTTPException(400, "Nicht mit Matrix verbunden")
-        return {"started": jobs.start(room_ids)}
+        cli = request.headers.get("user-agent") == USER_AGENT
+        return {"started": jobs.start(room_ids, "cli" if cli else "web")}
 
     @app.post("/api/export/cancel")
     async def cancel_export(request: Request):
@@ -289,6 +291,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/jobs")
     async def list_jobs():
         return jobs.snapshot()
+
+    @app.get("/api/log")
+    async def export_log(running: bool = False):
+        """Exports with their messages, newest first. Those still running come first."""
+        return jobs.running_log() + ([] if running else jobs.log.load())  # in one step, so that no export is listed twice
 
     @app.get("/api/news")
     async def news():
