@@ -54,6 +54,13 @@ class Jobs:
             if room_id in (None, rid):
                 stop.set()
 
+    def forget(self, export_name: str) -> None:
+        """Drop the result of a deleted export."""
+        for room_id in list(self._jobs):
+            if self.exporter.storage.name_for_room(room_id) == export_name and not self.active(room_id):
+                for entries in (self._jobs, self._tasks, self._stops):
+                    del entries[room_id]
+
     def snapshot(self) -> list[dict]:
         return list(self._jobs.values())
 

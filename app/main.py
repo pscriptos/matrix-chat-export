@@ -307,6 +307,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def delete_export(name: str):
         if not await exporter.delete(name):
             raise FileNotFoundError(name)
+        jobs.forget(name)
         return {"ok": True}
 
     @app.get("/api/exports/{name}/zip")

@@ -123,6 +123,8 @@ async def test_full_run_over_http(user, matrix):
     for path in ("events.jsonl", ".state.json", "media/..%2fevents.jsonl", "media/..%5cevents.jsonl"):
         assert (await user.get(f"/exports/raum_example_org/{path}")).status_code == 404
     assert (await user.get("/api/exports/raum_example_org/zip")).content[:2] == b"PK"
+    assert (await user.delete("/api/exports/raum_example_org")).status_code == 200
+    assert (await user.get("/api/exports")).json() == [] and (await user.get("/api/jobs")).json() == []
 
 
 async def test_non_media_files_are_downloaded_not_shown(user, tmp_path):

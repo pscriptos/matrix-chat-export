@@ -2,715 +2,733 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Matrix Chat Export</title>
 <style>
 :root {
-  --bg: #0a0e14;
-  --surface: #131920;
-  --surface2: #1a2230;
-  --surface3: #222d3a;
-  --text: #e6edf3;
-  --text2: #8b949e;
-  --accent: #00a884;
-  --accent2: #06cf9c;
-  --danger: #f85149;
-  --warning: #d29922;
-  --border: #21262d;
-  --radius: 12px;
+  color-scheme: light;
+  --bg: #eef2f3; --panel: #fff; --line: #d5dee0; --ink: #14272b; --muted: #55696e;
+  --accent: #0b6b62; --accent-ink: #fff; --soft: #dcebe9; --saved: #2a8f84; --open: #c77700; --open-text: #9a5b00;
+  --gone: #b9c6ca; --bad: #b3261e;
 }
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: var(--bg); color: var(--text); line-height: 1.5;
-  min-height: 100vh;
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #0e1719; --panel: #152124; --line: #27373b; --ink: #e3ecec; --muted: #93a7ab;
+  --accent: #4fc3b4; --accent-ink: #06211e; --soft: #1c3533; --saved: #3fa99b; --open: #f0a93b; --open-text: #f0a93b;
+  --gone: #435559; --bad: #ff8a80;
 }
-.container { max-width: 800px; margin: 0 auto; padding: 24px 16px; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px 64px; }
 
-h1 { font-size: 28px; font-weight: 700; margin-bottom: 4px; }
-h1 span { color: var(--accent); }
-.subtitle { color: var(--text2); font-size: 14px; margin-bottom: 32px; }
+header { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
+.account { margin-left: auto; color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.account::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gone); }
+.account.ok::before { background: var(--saved); }
+.account.bad::before { background: var(--bad); }
 
-.card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 24px; margin-bottom: 16px;
-  transition: opacity .3s;
-}
-.card.disabled { opacity: .4; pointer-events: none; }
-.card h2 {
-  font-size: 16px; font-weight: 600; margin-bottom: 16px;
-  display: flex; align-items: center; gap: 10px;
-}
-.card h2 .num {
-  background: var(--accent); color: #fff; width: 28px; height: 28px;
-  border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font-size: 13px; flex-shrink: 0;
-}
-.card h2 .check {
-  background: var(--accent2); color: #000; width: 28px; height: 28px;
-  border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font-size: 15px; flex-shrink: 0;
-}
+.btn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--panel); color: inherit; text-decoration: none; border-radius: 8px; padding: 8px 14px; min-height: 40px; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--panel); font-weight: 600; }
+.btn.quiet { background: none; border-color: transparent; color: var(--muted); padding: 8px 10px; }
+.btn.quiet:hover { color: var(--ink); background: var(--soft); }
 
-.form-row { margin-bottom: 12px; }
-.form-row label { display: block; font-size: 13px; color: var(--text2); margin-bottom: 4px; }
-.form-row input, .form-row select {
-  width: 100%; padding: 10px 14px; background: var(--surface2);
-  border: 1px solid var(--border); border-radius: 8px; color: var(--text);
-  font-size: 14px; outline: none; transition: border-color .2s;
-}
-.form-row input:focus { border-color: var(--accent); }
-.form-row input[type="file"] { padding: 8px; }
+.top { display: flex; align-items: end; gap: 24px; padding: 22px 0 26px; flex-wrap: wrap; }
+.top > div { flex: 1 1 420px; }
+h1 { font-size: 30px; line-height: 1.2; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+.top p { color: var(--muted); margin-top: 6px; max-width: 62ch; }
+.top p.warn { color: var(--open-text); }
+.top .btn { padding: 11px 20px; }
 
-.tabs { display: flex; gap: 0; margin-bottom: 16px; }
-.tab {
-  flex: 1; padding: 8px; text-align: center; font-size: 13px; font-weight: 500;
-  cursor: pointer; background: var(--surface2); border: 1px solid var(--border);
-  color: var(--text2); transition: all .2s;
-}
-.tab:first-child { border-radius: 8px 0 0 8px; }
-.tab:last-child { border-radius: 0 8px 8px 0; }
-.tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+input[type=search], .field { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; }
+.bar input { flex: 1; min-width: 200px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button { border: 0; background: none; padding: 9px 14px; color: var(--muted); }
+.seg button:focus-visible { outline-offset: -2px; }
+.seg button[aria-pressed=true] { background: var(--soft); color: var(--ink); font-weight: 600; }
 
-.btn {
-  display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px;
-  background: var(--accent); color: #fff; border: none; border-radius: 8px;
-  font-size: 14px; font-weight: 600; cursor: pointer; transition: all .2s;
-  text-decoration: none;
-}
-.btn:hover { background: var(--accent2); color: #000; }
-.btn:disabled { opacity: .5; cursor: not-allowed; }
-.btn.secondary { background: var(--surface3); color: var(--text); }
-.btn.secondary:hover { background: var(--surface2); }
-.btn.danger { background: var(--danger); }
-.btn-row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.list { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.chat { display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(220px, 1.5fr) auto; gap: 8px 26px; align-items: center; padding: 16px 18px; position: relative; }
+.chat + .chat, .room + .room { border-top: 1px solid var(--line); }
+.who { min-width: 0; }
+.name { font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.star { border: 0; background: none; padding: 0 6px 0 2px; font-size: 16px; color: var(--gone); }
+.star:focus-visible { outline-offset: -2px; }
+.star[aria-pressed=true] { color: var(--accent); }
+.meta { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.meta b { color: var(--open-text); font-weight: 600; }
 
-.status {
-  margin-top: 12px; padding: 10px 14px; border-radius: 8px;
-  font-size: 13px; display: none;
-}
-.status.success { display: block; background: rgba(0,168,132,.15); color: var(--accent2); border: 1px solid rgba(0,168,132,.3); }
-.status.error { display: block; background: rgba(248,81,73,.15); color: var(--danger); border: 1px solid rgba(248,81,73,.3); }
-.status.info { display: block; background: rgba(56,139,253,.15); color: #58a6ff; border: 1px solid rgba(56,139,253,.3); }
+.strip { display: flex; align-items: end; gap: 2px; height: 34px; }
+.strip i { flex: 1; min-width: 1px; border-radius: 1.5px 1.5px 0 0; background: var(--saved); }
+.strip i.open { background: var(--open); }
+.strip i.gone { background: var(--gone); }
+.years { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 3px; }
+.actions { display: flex; gap: 6px; justify-content: end; grid-column: 3; }
+.progress { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.track { flex: 1; min-width: 60px; height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+.track span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .35s; }
+.result { grid-column: 1 / -1; font-size: 13.5px; color: var(--open-text); }
+.result.error { color: var(--bad); }
 
-.room-search {
-  margin-bottom: 12px;
-}
-.room-search input {
-  width: 100%; padding: 10px 14px; background: var(--surface2);
-  border: 1px solid var(--border); border-radius: 8px; color: var(--text);
-  font-size: 14px; outline: none;
-}
-.room-search input:focus { border-color: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 12px 2px 0; color: var(--muted); font-size: 13px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; background: var(--saved); }
+.legend .open::before { background: var(--open); }
+.legend .gone::before { background: var(--gone); }
 
-.room-list { display: flex; flex-direction: column; gap: 4px; max-height: 400px; overflow-y: auto; }
-.room-card {
-  display: flex; align-items: center; gap: 12px;
-  padding: 10px 14px; background: var(--surface2); border: 1px solid var(--border);
-  border-radius: 8px; cursor: pointer; transition: all .15s; flex-shrink: 0;
-}
-.room-card:hover { border-color: var(--accent); background: var(--surface3); }
-.room-card .name {
-  font-weight: 500; font-size: 14px; flex: 1;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.room-card .meta { font-size: 12px; color: var(--text2); white-space: nowrap; }
-.room-card .badge {
-  font-size: 11px; padding: 2px 8px; border-radius: 20px;
-  background: var(--surface3); color: var(--text2); white-space: nowrap;
-}
-.room-card .badge.enc { background: rgba(210,153,34,.2); color: var(--warning); }
+menu { position: absolute; right: 18px; top: 60px; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; min-width: 210px; box-shadow: 0 8px 24px rgb(0 0 0 / .16); }
+menu > * { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 6px; padding: 9px 12px; color: inherit; text-decoration: none; }
+menu > *:hover { background: var(--soft); }
+menu .del { color: var(--bad); }
 
-.log-box {
-  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
-  padding: 16px; max-height: 400px; overflow-y: auto; font-family: 'JetBrains Mono',
-  'Cascadia Code', 'Fira Code', monospace; font-size: 12.5px; line-height: 1.7;
-}
-.log-line { padding: 1px 0; }
-.log-line.info { color: #58a6ff; }
-.log-line.progress { color: var(--accent2); }
-.log-line.warning { color: var(--warning); }
-.log-line.error { color: var(--danger); }
-.log-line.done { color: var(--accent2); font-weight: 600; }
+h2 { font-size: 18px; margin: 38px 0 4px; }
+.hint { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
+.room { display: flex; align-items: center; gap: 14px; padding: 11px 18px; }
+.room strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room .meta { margin-left: auto; white-space: nowrap; }
+.none { padding: 22px 18px; color: var(--muted); }
 
-.progress-bar {
-  width: 100%; height: 6px; background: var(--surface3); border-radius: 3px;
-  margin: 12px 0; overflow: hidden;
-}
-.progress-bar .fill {
-  height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2));
-  border-radius: 3px; transition: width .3s ease; width: 0%;
-}
+dialog { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 24px; }
+dialog::backdrop { background: rgb(8 18 20 / .5); }
+dialog h2 { margin: 0; font-size: 20px; }
+dialog h3 { font-size: 15px; margin: 28px 0 6px; }
+dialog p { color: var(--muted); font-size: 14px; margin-bottom: 10px; overflow-wrap: anywhere; }
+dialog label { display: block; font-size: 13.5px; color: var(--muted); margin-bottom: 10px; }
+dialog .field { display: block; width: 100%; background: var(--bg); color: var(--ink); margin-top: 3px; }
+dialog label.check { display: flex; gap: 10px; align-items: baseline; color: var(--ink); }
+dialog details { margin-top: 14px; }
+dialog summary { cursor: pointer; color: var(--muted); font-size: 14px; margin-bottom: 10px; }
+#settings { margin: 0 0 0 auto; height: 100dvh; max-height: none; width: min(460px, 100vw); max-width: none; border-width: 0 0 0 1px; }
+#connect, #remove { margin: auto; width: min(460px, calc(100vw - 28px)); border-radius: 12px; }
+.row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.msg { min-height: 0; font-size: 14px; margin: 10px 0 0; color: var(--accent); }
+.msg.error { color: var(--bad); }
+.msg:empty { display: none; }
+code { display: block; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 13px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 
-.export-item {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 16px; background: var(--surface2); border-radius: 8px;
-  margin-bottom: 8px; border: 1px solid var(--border); gap: 8px;
+@media (max-width: 760px) {
+  .wrap { padding: 0 14px 48px; }
+  .account span { display: none; }
+  h1 { font-size: 24px; }
+  .top .btn { width: 100%; }
+  .chat { grid-template-columns: minmax(0, 1fr); padding: 16px 14px; }
+  .actions { grid-column: auto; }
+  .actions .btn:not(.quiet) { flex: 1; }
+  .bar .seg { width: 100%; } .bar .seg button { flex: 1; }
+  .room { padding: 11px 14px; }
 }
-.export-item .info { flex: 1; min-width: 0; }
-.export-item .info .name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.export-item .info .meta { font-size: 12px; color: var(--text2); }
-.export-item .actions { display: flex; gap: 6px; flex-shrink: 0; }
-
-.note {
-  background: var(--surface2); border-left: 3px solid var(--warning);
-  padding: 12px 16px; border-radius: 0 8px 8px 0; margin-bottom: 16px;
-  font-size: 13px; color: var(--text2);
-}
-.note strong { color: var(--text); }
-
-.hidden { display: none !important; }
-
-@media (max-width: 600px) {
-  .container { padding: 16px 12px; }
-}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<div class="container">
-  <h1><span>&#9641;</span> Matrix Chat Export</h1>
-  <p class="subtitle">Exportiere verschlüsselte Matrix-Chats als schöne HTML-Dateien mit Medien</p>
+<div class="wrap">
+  <header>
+    <strong>Matrix Chat Export</strong>
+    <div class="account" id="account"><span></span></div>
+    <button class="btn quiet" id="open-settings">Einstellungen</button>
+  </header>
 
-  <!-- STEP 1: Connect -->
-  <div class="card" id="card-connect">
-    <h2><span class="num" id="step1-icon">1</span> Verbinden</h2>
-
-    <div class="tabs">
-      <div class="tab active" onclick="switchTab(event, 'sso')">Im Browser</div>
-      <div class="tab" onclick="switchTab(event, 'password')">Passwort</div>
-      <div class="tab" onclick="switchTab(event, 'token')">Access Token</div>
-    </div>
-
-    <div class="form-row">
-      <label for="hs-url">Homeserver URL</label>
-      <input type="url" id="hs-url" placeholder="https://matrix.example.com" value="">
-    </div>
-
-    <div id="tab-sso" class="note">Du meldest dich auf der Seite deines Matrix-Servers an und landest danach wieder hier.</div>
-
-    <div id="tab-password" class="hidden">
-      <div class="form-row">
-        <label>Benutzername (ohne @...)</label>
-        <input type="text" id="username" placeholder="benutzername" autocomplete="username">
+  <main>
+    <section class="top">
+      <div>
+        <h1 id="headline">Lade deine Chats …</h1>
+        <p id="subline"></p>
       </div>
-      <div class="form-row">
-        <label>Passwort</label>
-        <input type="password" id="password" placeholder="Passwort" autocomplete="current-password">
+      <button class="btn main" id="main-action" hidden></button>
+    </section>
+
+    <section id="saved" hidden>
+      <div class="bar">
+        <input type="search" id="search" placeholder="Chat suchen" aria-label="Chat suchen">
+        <div class="seg" id="filter">
+          <button aria-pressed="true" data-value="all">Alle</button>
+          <button aria-pressed="false" data-value="open">Mit Neuem</button>
+          <button aria-pressed="false" data-value="fav">Favoriten</button>
+        </div>
       </div>
-    </div>
-
-    <div id="tab-token" class="hidden">
-      <div class="form-row">
-        <label>Access Token</label>
-        <input type="password" id="access-token" placeholder="syt_...">
+      <div class="list" id="chats"></div>
+      <div class="legend">
+        <span>gesichert</span>
+        <span class="open">neu, noch nicht gesichert</span>
+        <span class="gone">Text gesichert, Medien größtenteils schon vom Server gelöscht</span>
       </div>
-    </div>
+    </section>
 
-    <div class="btn-row">
-      <button class="btn" id="btn-connect" onclick="doConnect()">Verbinden</button>
-      <button class="btn danger hidden" id="btn-disconnect" onclick="doDisconnect()">Trennen</button>
-    </div>
-    <div class="status" id="connect-status"></div>
-  </div>
-
-  <!-- STEP 2: Import Keys -->
-  <div class="card disabled" id="card-keys">
-    <h2><span class="num" id="step2-icon">2</span> Nachrichten entschlüsseln</h2>
-
-    <div class="form-row">
-      <label for="recovery-key">Dein Wiederherstellungsschlüssel (beginnt mit „Es“)</label>
-      <input type="password" id="recovery-key" placeholder="Es.. .... .... ...." autocomplete="off" spellcheck="false">
-    </div>
-    <div class="note">Das ist der Schlüssel, mit dem du auch in Element deine Nachrichten freischaltest.
-      Er wird nur einmal benutzt und nicht gespeichert.</div>
-    <div class="btn-row" style="margin-bottom:16px">
-      <button class="btn" id="btn-restore" onclick="doRestore()">Schlüssel holen</button>
-      <button class="btn secondary" onclick="skipKeys()">Überspringen</button>
-    </div>
-
-    <details>
-    <summary style="cursor:pointer;font-size:13px;color:var(--text2);margin-bottom:12px">Stattdessen eine exportierte Schlüsseldatei mit Passphrase verwenden</summary>
-    <div class="form-row">
-      <label>Schlüsseldatei (.txt)</label>
-      <input type="file" id="key-file" accept=".txt,.key">
-    </div>
-    <div class="form-row">
-      <label>Export-Passphrase</label>
-      <input type="password" id="key-passphrase" placeholder="Passphrase vom Key-Export">
-    </div>
-
-    <div class="btn-row">
-      <button class="btn" id="btn-import" onclick="doImportKeys()">Datei importieren</button>
-    </div>
-    </details>
-    <div class="status" id="keys-status"></div>
-  </div>
-
-  <!-- STEP 3: Rooms -->
-  <div class="card disabled" id="card-rooms">
-    <h2><span class="num" id="step3-icon">3</span> Raum auswählen</h2>
-
-    <div class="room-search">
-      <input type="search" id="room-search" placeholder="Raum suchen..." oninput="filterRooms()">
-    </div>
-
-    <div id="rooms-loading" class="hidden" style="color:var(--text2);font-size:14px">Lade Räume …</div>
-    <div class="room-list" id="room-list"></div>
-    <div class="status" id="rooms-status"></div>
-
-    <div class="btn-row" style="margin-top:12px">
-      <button class="btn secondary" onclick="loadRooms()">Räume neu laden</button>
-    </div>
-  </div>
-
-  <!-- STEP 4: Export Progress -->
-  <div class="card hidden" id="card-export">
-    <h2><span class="num" id="step4-icon">4</span> Export</h2>
-
-    <div class="progress-bar"><div class="fill" id="progress-fill"></div></div>
-    <div class="log-box" id="log-box"></div>
-
-    <div class="btn-row hidden" id="export-actions">
-      <a class="btn" id="btn-open-export" href="#" target="_blank">Export öffnen</a>
-      <a class="btn secondary hidden" id="btn-download-zip" href="#" download>&#128230; ZIP herunterladen</a>
-      <button class="btn secondary" onclick="location.reload()">Neuen Export starten</button>
-    </div>
-  </div>
-
-  <!-- Previous Exports -->
-  <div class="card" id="card-exports">
-    <h2>Vorherige Exports</h2>
-    <div id="exports-list"><span style="color:var(--text2);font-size:14px">Lade …</span></div>
-  </div>
+    <section id="more" hidden>
+      <h2>Weitere Räume sichern</h2>
+      <p class="hint" id="rooms-hint">Einmal gesichert, stehen sie danach oben in deiner Liste.</p>
+      <div class="bar">
+        <input type="search" id="room-search" placeholder="Raum suchen" aria-label="Raum suchen" hidden>
+        <button class="btn" id="load-rooms">Räume laden</button>
+      </div>
+      <div class="list" id="rooms" hidden></div>
+    </section>
+  </main>
 </div>
 
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="row"><h2 id="settings-title">Einstellungen</h2><button class="btn quiet" data-close>Schließen</button></div>
+
+  <h3>Matrix-Konto</h3>
+  <p id="account-text"></p>
+  <div class="buttons">
+    <button class="btn" id="open-connect">Anmelden</button>
+    <button class="btn quiet" id="disconnect">Trennen</button>
+  </div>
+  <p class="msg error" id="account-msg" role="alert"></p>
+
+  <div id="key-section">
+    <h3>Verschlüsselte Nachrichten</h3>
+    <p id="keys-text"></p>
+    <form id="restore">
+      <label>Wiederherstellungsschlüssel (beginnt mit „Es“)
+        <input class="field" type="password" id="recovery-key" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="remember" checked>
+        <span>Für automatische Exporte merken. Gespeichert wird nur der Zugang zum Nachrichten-Backup, nicht dieser Schlüssel.</span></label>
+      <div class="buttons">
+        <button class="btn">Schlüssel holen</button>
+        <button class="btn quiet" type="button" id="forget">Gespeicherten Zugang vergessen</button>
+      </div>
+    </form>
+    <p class="msg" id="keys-msg" role="status"></p>
+    <details>
+      <summary>Stattdessen eine Schlüsseldatei aus Element einlesen</summary>
+      <form id="import">
+        <label>Datei <input class="field" type="file" id="key-file" accept=".txt"></label>
+        <label>Passphrase der Datei <input class="field" type="password" id="key-passphrase" autocomplete="off"></label>
+        <button class="btn">Datei einlesen</button>
+      </form>
+    </details>
+  </div>
+
+  <h3>Löschfrist deines Servers</h3>
+  <p>Damit warnt dich die App, bevor ungesicherte Medien verschwinden.</p>
+  <select class="btn" id="media-days" aria-label="Löschfrist">
+    <option value="0">Keine Löschfrist</option>
+    <option value="30">Medien nach 30 Tagen</option>
+    <option value="90">Medien nach 3 Monaten</option>
+    <option value="180">Medien nach 6 Monaten</option>
+    <option value="365">Medien nach 1 Jahr</option>
+    <option value="730">Medien nach 2 Jahren</option>
+  </select>
+
+  <h3>Automatisch sichern</h3>
+  <p id="auto-text"></p>
+  <code>docker exec matrix-chat-export mce export --all --quiet</code>
+
+  <h3>Aussehen</h3>
+  <div class="seg" id="theme">
+    <button data-value="auto" aria-pressed="true">Automatisch</button>
+    <button data-value="light" aria-pressed="false">Hell</button>
+    <button data-value="dark" aria-pressed="false">Dunkel</button>
+  </div>
+
+  <h3>Speicherplatz</h3>
+  <p id="disk"></p>
+  <button class="btn quiet" id="logout">Aus der App abmelden</button>
+</dialog>
+
+<dialog id="connect" aria-labelledby="connect-title">
+  <div class="row"><h2 id="connect-title">Mit Matrix verbinden</h2><button class="btn quiet" data-close>Schließen</button></div>
+  <form id="sso">
+    <p>Du meldest dich auf der Seite deines Matrix-Servers an. Die App bekommt eine eigene Sitzung und sieht dein Passwort nicht.</p>
+    <label>Homeserver <input class="field" id="homeserver" placeholder="https://matrix.example.org" autocomplete="url"></label>
+    <button class="btn main">Im Browser anmelden</button>
+  </form>
+  <details>
+    <summary>Andere Wege: Passwort oder Access Token</summary>
+    <form id="password-login">
+      <label>Benutzername <input class="field" id="username" autocomplete="username"></label>
+      <label>Passwort <input class="field" type="password" id="password" autocomplete="current-password"></label>
+      <button class="btn">Mit Passwort anmelden</button>
+    </form>
+    <form id="token-login">
+      <h3>Access Token</h3>
+      <p>Der Token gilt nur, solange die Sitzung besteht, aus der er stammt. Für automatische Exporte ist die Anmeldung im Browser besser.</p>
+      <label>Token <input class="field" type="password" id="token" autocomplete="off"></label>
+      <button class="btn">Mit Token verbinden</button>
+    </form>
+  </details>
+  <p class="msg error" id="connect-msg" role="alert"></p>
+</dialog>
+
+<dialog id="remove" aria-labelledby="remove-title">
+  <h2 id="remove-title">Export löschen?</h2>
+  <p id="remove-text"></p>
+  <label class="check"><input type="checkbox" id="remove-sure"><span>Ja, diese Sicherung wirklich löschen</span></label>
+  <div class="buttons">
+    <button class="btn" data-close>Behalten</button>
+    <button class="btn danger" id="remove-go" disabled>Endgültig löschen</button>
+  </div>
+  <p class="msg error" id="remove-msg" role="alert"></p>
+</dialog>
+
 <script>
-var currentTab = "sso";
-var connected = false;
-var keysImported = false;
-var allRooms = [];
-var roomsTotal = 0;
-var roomsES = null;
+"use strict";
+const $ = s => document.querySelector(s);
+const ACTIVE = ["waiting", "running"];
+const ROOMS_SHOWN = 25;
+const state = {session: {status: "loading"}, chats: [], news: {}, newsState: "", jobs: {}, prefs: {favorites: [], media_days: 0}, rooms: [], filter: "all"};
+const num = n => Number(n || 0).toLocaleString("de-DE");
+const count = (n, one, many) => num(n) + " " + (n === 1 ? one : many);
+const size = b => b >= 1e9 ? (b / 1e9).toLocaleString("de-DE", {maximumFractionDigits: 1}) + " GB" : num(Math.max(1, Math.round(b / 1e6))) + " MB";
+const active = id => ACTIVE.includes((state.jobs[id] || {}).state);
+const anyActive = () => Object.values(state.jobs).some(j => ACTIVE.includes(j.state));
+const connected = () => state.session.status === "connected";
 
-function switchTab(event, tab) {
-  currentTab = tab;
-  document.querySelectorAll(".tabs .tab").forEach(function(t) { t.classList.remove("active"); });
-  event.target.classList.add("active");
-  document.getElementById("tab-sso").classList.toggle("hidden", tab !== "sso");
-  document.getElementById("tab-password").classList.toggle("hidden", tab !== "password");
-  document.getElementById("tab-token").classList.toggle("hidden", tab !== "token");
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
 }
-
-function setStatus(id, type, msg) {
-  var el = document.getElementById(id);
-  el.className = "status " + type;
-  el.textContent = msg;
+function day(value) {
+  const d = new Date(value);
+  if (!value || isNaN(d)) return "unbekannt";
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return "heute";
+  return d.toLocaleDateString("de-DE", {day: "numeric", month: "long", ...(d.getFullYear() !== today.getFullYear() && {year: "numeric"})});
 }
-
-function stepDone(num) {
-  var icon = document.getElementById("step" + num + "-icon");
-  icon.className = "check";
-  icon.textContent = "✓";
+function press(box, value) {
+  document.querySelectorAll(box + " button").forEach(b => b.setAttribute("aria-pressed", b.dataset.value === value));
 }
-
-async function doConnect() {
-  var btn = document.getElementById("btn-connect");
-  btn.disabled = true;
-  btn.textContent = "Verbinde …";
-
+function message(id, text, error) {
+  $(id).textContent = text;
+  $(id).classList.toggle("error", !!error);
+}
+async function api(path, body, method) {
+  const form = body instanceof FormData;
+  let r;
   try {
-    var body;
-    if (currentTab === "sso") {
-      var start = await fetch("/api/sso/start", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({homeserver: document.getElementById("hs-url").value})
+    r = await fetch(path, body === undefined ? {method: method || "GET"} : {
+      method: "POST", headers: form ? {} : {"Content-Type": "application/json"}, body: form ? body : JSON.stringify(body)});
+  } catch (e) { throw new Error("Die App ist nicht erreichbar"); }
+  if (r.status === 401 && path !== "/api/connect") { location.href = "/login"; throw new Error("Bitte neu anmelden"); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || "Das hat nicht geklappt");
+  return data;
+}
+
+// --- overview ---
+
+const monthKey = d => d.getFullYear() * 12 + d.getMonth();
+const keyOf = text => { const [y, m] = text.split("-").map(Number); return y * 12 + m - 1; };
+const monthName = (key, style) => new Date(Math.floor(key / 12), key % 12, 1).toLocaleDateString("de-DE", {month: style, year: "numeric"});
+
+function timeline(chat, fresh) {
+  const box = el("div"), months = Object.entries(chat.months || {});
+  if (!months.length) return box;
+  const now = monthKey(new Date()), saved = new Map(months.map(([k, v]) => [keyOf(k), v]));
+  const first = Math.min(now, ...saved.keys());
+  const last = chat.last_export ? monthKey(new Date(chat.last_export)) : first;
+  const step = Math.ceil((now - first + 1) / 48), bars = [];
+  for (let from = first; from <= now; from += step) {
+    const sum = [0, 0, 0], to = Math.min(from + step - 1, now);
+    for (let k = from; k <= to; k++) (saved.get(k) || []).forEach((v, i) => sum[i] += v);
+    bars.push({from, to, sum, open: fresh && (from > last || to === now)});
+  }
+  const max = Math.max(1, ...bars.map(b => b.sum[0])), strip = el("div", "strip");
+  for (const b of bars) {
+    const [texts, media, gone] = b.sum, bar = el("i", b.open ? "open" : gone > media ? "gone" : "");
+    bar.style.height = (b.open ? Math.max(35, texts / max * 100) : texts ? Math.max(8, texts / max * 100) : 3) + "%";
+    bar.title = monthName(b.from, "long") + (b.to > b.from ? " bis " + monthName(b.to, "long") : "") + ": " +
+      count(texts, "Nachricht", "Nachrichten") + ", " + count(media, "Medium", "Medien") +
+      (gone ? ", " + num(gone) + " nicht mehr vorhanden" : "") + (b.open ? ", Neues noch nicht gesichert" : "");
+    strip.append(bar);
+  }
+  strip.setAttribute("role", "img");
+  strip.setAttribute("aria-label", `Verlauf seit ${monthName(first, "long")}` + (chat.missing_media ? `, ${num(chat.missing_media)} Medien fehlen` : ""));
+  const ends = el("div", "years");
+  ends.append(el("span", "", monthName(first, "short")), el("span", "", "heute"));
+  box.append(strip, ends);
+  return box;
+}
+
+function newsText(chat) {
+  const news = state.news[chat.room_id], meta = el("div", "meta");
+  if (chat.error) meta.append(el("b", "", chat.error));
+  else if (chat.pending) meta.textContent = "Wird zum ersten Mal gesichert";
+  else if (chat.complete === false) meta.append(el("b", "", "Unvollständig"), ", bitte noch einmal aktualisieren");
+  else if (news && news.new) meta.append(el("b", "", num(news.new) + (news.more ? "+ neue Nachrichten" : news.new === 1 ? " neue Nachricht" : " neue Nachrichten")), " seit " + day(chat.last_export));
+  else if (news && news.more) meta.append(el("b", "", "Neue Ereignisse"), " seit " + day(chat.last_export));
+  else if (news && news.error) meta.textContent = "Stand " + day(chat.last_export) + ", Raum nicht mehr abrufbar";
+  else meta.textContent = (news ? "Alles gesichert, Stand " : "Stand ") + day(chat.last_export);
+  return meta;
+}
+const hasNews = chat => { const n = state.news[chat.room_id]; return !!n && (n.new > 0 || !!n.more) || chat.complete === false; };
+
+function drawChat(chat) {
+  const row = el("article", "chat"), who = el("div", "who"), name = el("div", "name");
+  row.dataset.room = chat.room_id;
+  name.title = chat.room_name;
+  if (!chat.pending) {
+    const star = el("button", "star", "★"), fav = state.prefs.favorites.includes(chat.room_id);
+    star.setAttribute("aria-pressed", fav);
+    star.setAttribute("aria-label", "Favorit: " + chat.room_name);
+    star.onclick = () => toggleFavorite(chat.room_id);
+    name.append(star);
+  }
+  name.append(chat.room_name);
+  who.append(name, newsText(chat));
+  if (!chat.pending) who.append(el("div", "meta", `${count(chat.messages, "Nachricht", "Nachrichten")}, ${count(chat.total_media, "Medium", "Medien")}, ${size(chat.size)}`));
+  row.append(who, timeline(chat, hasNews(chat)));
+
+  const actions = el("div", "actions");
+  if (!chat.pending) {
+    const open = el("a", "btn", "Öffnen");
+    open.href = "/exports/" + encodeURIComponent(chat.dir_name) + "/chat.html"; open.target = "_blank";
+    actions.append(open);
+  }
+  if (active(chat.room_id)) {
+    const stop = el("button", "btn", "Abbrechen");
+    stop.onclick = async () => { stop.disabled = true; await api("/api/export/cancel", {room_id: chat.room_id}).catch(() => {}); };
+    actions.append(stop);
+  } else if (chat.room_id.startsWith("!")) {
+    const update = el("button", "btn", chat.pending ? "Noch einmal" : "Aktualisieren");
+    update.disabled = !connected();
+    update.onclick = () => startExport([chat.room_id]);
+    actions.append(update);
+  }
+  if (!chat.pending) {
+    const more = el("button", "btn quiet", "•••");
+    more.setAttribute("aria-label", "Weitere Aktionen für " + chat.room_name);
+    more.setAttribute("aria-haspopup", "true");
+    more.onclick = e => { e.stopPropagation(); openMenu(row, chat); };
+    actions.append(more);
+  }
+  row.append(actions);
+
+  const job = state.jobs[chat.room_id];
+  if (job && ACTIVE.includes(job.state)) {
+    const progress = el("div", "progress"), track = el("div", "track");
+    track.append(el("span")); progress.append(el("span"), track); row.append(progress);
+    drawProgress(row, job);
+  } else if (job && (job.state !== "done" || job.attention)) {
+    row.append(el("div", "result" + (job.state === "error" ? " error" : ""),
+      [job.message, ...(job.attention ? job.warnings : [])].join(". ").replace(/\.\. /g, ". ")));
+  }
+  return row;
+}
+function drawProgress(row, job) {
+  row.querySelector(".progress > span").textContent = job.message;
+  row.querySelector(".track span").style.width = job.progress + "%";
+}
+
+function openMenu(row, chat) {
+  const had = row.querySelector("menu");
+  closeMenus();
+  if (had) return;
+  const menu = el("menu"), zip = el("a", "", "Als ZIP herunterladen"), del = el("button", "del", "Export löschen …");
+  zip.href = "/api/exports/" + encodeURIComponent(chat.dir_name) + "/zip";
+  del.onclick = () => askRemove(chat);
+  menu.append(zip, del);
+  row.append(menu);
+  zip.focus();
+}
+const closeMenus = () => document.querySelectorAll("menu").forEach(m => m.remove());
+
+function chats() {
+  const known = new Set(state.chats.map(c => c.room_id));
+  const pending = Object.values(state.jobs).filter(j => !known.has(j.room_id) && (ACTIVE.includes(j.state) || j.state === "error")).map(j => ({
+    pending: true, room_id: j.room_id,
+    room_name: j.room_name || (state.rooms.find(r => r.room_id === j.room_id) || {}).name || j.room_id}));
+  const fav = c => state.prefs.favorites.includes(c.room_id) ? 0 : 1;
+  return [...pending, ...[...state.chats].sort((a, b) => fav(a) - fav(b) || a.room_name.localeCompare(b.room_name, "de"))];
+}
+
+function render() {
+  const all = chats(), query = $("#search").value.trim().toLowerCase();
+  const shown = all.filter(c => c.room_name.toLowerCase().includes(query) &&
+    (state.filter === "all" || c.pending || (state.filter === "open" ? hasNews(c) : state.prefs.favorites.includes(c.room_id))));
+  $("#saved").hidden = !all.length;
+  $("#more").hidden = !connected();
+  $("#chats").replaceChildren(...shown.map(drawChat));
+  if (!shown.length) $("#chats").append(el("div", "none", state.filter === "fav" && !query ? "Markiere Chats mit dem Stern, dann stehen sie hier." : "Kein Chat passt dazu."));
+  drawTop();
+  drawRooms();
+}
+
+function drawTop() {
+  const saved = state.chats, open = saved.filter(hasNews), button = $("#main-action"), status = state.session.status;
+  let head, sub = "", warn = false, action = "";
+  if (status === "loading") head = "Lade deine Chats …";
+  else if (status === "none") {
+    head = saved.length ? "Nicht mit Matrix verbunden" : "Sichere deine Matrix-Chats";
+    sub = saved.length ? "Deine gesicherten Chats kannst du weiter ansehen. Zum Aktualisieren melde dich an." : "Verbinde zuerst dein Konto. Danach wählst du die Chats aus, die du behalten willst.";
+    action = "Mit Matrix verbinden";
+  } else if (status === "expired") {
+    head = "Deine Matrix-Anmeldung ist abgelaufen"; action = "Neu anmelden";
+    sub = "Deine gesicherten Chats und Schlüssel sind noch da.";
+  } else if (status !== "connected") {
+    head = "Der Matrix-Server ist nicht erreichbar"; action = "Noch einmal versuchen";
+    sub = "Deine gesicherten Chats kannst du weiter ansehen.";
+  } else if (anyActive()) {
+    const jobs = Object.values(state.jobs).filter(j => ACTIVE.includes(j.state));
+    head = jobs.length === 1 ? "Ein Chat wird gesichert" : num(jobs.length) + " Chats werden gesichert";
+    sub = "Du kannst die Seite schließen, der Export läuft weiter."; action = "Alles abbrechen";
+  } else if (!saved.length) {
+    head = "Welche Chats möchtest du behalten?";
+    sub = "Lade unten deine Räume und wähle aus, was du sichern willst.";
+  } else {
+    action = "Alle aktualisieren";
+    if (state.newsState === "loading") head = "Suche nach neuen Nachrichten …";
+    else if (state.newsState) { head = count(saved.length, "Chat", "Chats") + " gesichert"; sub = state.newsState; }
+    else head = !open.length ? "Alle Chats sind gesichert" : saved.length === 1 ? "Dein Chat hat Neues" : `${num(open.length)} von ${num(saved.length)} Chats haben Neues`;
+    const days = state.prefs.media_days, dates = open.map(c => Date.parse(c.last_export)).filter(t => !isNaN(t));
+    if (!state.newsState && days && dates.length) {
+      const limit = Math.min(...dates) + days * 864e5;
+      warn = limit - Date.now() < 60 * 864e5;
+      sub = limit < Date.now() ? `Seit ${day(limit)} löscht dein Server Medien, die hier noch fehlen. Bitte bald aktualisieren.`
+        : `Ab ${day(limit)} löscht dein Server die ersten Medien, die hier noch fehlen.`;
+    } else if (!state.newsState && !days) sub = "Löscht dein Server alte Medien? Trag die Frist in den Einstellungen ein, dann warnt dich die App rechtzeitig.";
+  }
+  $("#headline").textContent = head;
+  $("#subline").textContent = sub;
+  $("#subline").classList.toggle("warn", warn);
+  button.textContent = action;
+  button.hidden = !action;
+}
+$("#main-action").onclick = async () => {
+  const status = state.session.status;
+  if (status === "none" || status === "expired") return openConnect();
+  if (status !== "connected") return loadSession();
+  if (anyActive()) return api("/api/export/cancel", {}).catch(e => alert(e.message));
+  startExport(state.chats.map(c => c.room_id).filter(id => id.startsWith("!")));
+};
+
+// --- data ---
+
+async function loadChats() { state.chats = await api("/api/exports"); }
+async function loadNews() {
+  if (!connected() || !state.chats.length) return;
+  state.newsState = "loading"; render();
+  try { state.news = await api("/api/news"); state.newsState = ""; }
+  catch (e) { state.newsState = "Neue Nachrichten konnten nicht geprüft werden: " + e.message; }
+  render();
+}
+async function loadSession() {
+  state.session = await api("/api/session");
+  const s = state.session, box = $("#account");
+  box.className = "account " + (s.status === "connected" ? "ok" : s.status === "none" ? "" : "bad");
+  const host = (s.homeserver || "").replace(/^https?:\/\//, "");
+  box.firstElementChild.textContent = {connected: "Verbunden mit " + host, none: "Nicht verbunden", expired: "Anmeldung abgelaufen"}[s.status] || "Server nicht erreichbar";
+  if (host && !$("#homeserver").value) $("#homeserver").value = s.homeserver;
+  $("#account-text").textContent = s.user_id ? "Angemeldet als " + s.user_id : "Nicht angemeldet";
+  $("#open-connect").textContent = s.user_id ? "Neu anmelden" : "Anmelden";
+  $("#disconnect").hidden = $("#key-section").hidden = !s.user_id;
+  $("#forget").hidden = !s.backup_remembered;
+  $("#keys-text").textContent = count(s.keys, "Schlüssel", "Schlüssel") + " vorhanden. " + (s.backup_remembered
+    ? "Neue holt sich jeder Export selbst aus deinem Backup."
+    : "Mit deinem Wiederherstellungsschlüssel holt die App neue aus deinem Backup.");
+  $("#auto-text").textContent = !s.user_id ? "Melde dich zuerst bei Matrix an." :
+    !s.backup_remembered ? "Es fehlt noch dein gemerkter Schlüsselzugang (oben), sonst bleiben neue Nachrichten unlesbar." :
+    !s.own_login ? "Bereit. Du nutzt aber einen eingefügten Token: Er endet mit der Sitzung, aus der er stammt. Sicherer ist „Neu anmelden“ im Browser." :
+    "Alles bereit. Dieser Befehl sichert alle Chats aus deiner Liste und meldet nur Probleme:";
+  render();
+  if (connected()) loadNews();
+}
+
+let polling = false;
+async function startExport(roomIds) {
+  try { await api("/api/export", {room_ids: roomIds}); } catch (e) { return alert(e.message); }
+  poll();
+}
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    for (let first = true; ; first = false) {
+      let jobs;
+      try { jobs = await api("/api/jobs"); } catch (e) { await new Promise(r => setTimeout(r, 3000)); continue; }
+      const before = state.jobs;
+      state.jobs = Object.fromEntries(jobs.map(j => [j.room_id, j]));
+      const ended = jobs.filter(j => !ACTIVE.includes(j.state) && ACTIVE.includes((before[j.room_id] || {}).state));
+      if (ended.length) {
+        await loadChats().catch(() => {});
+        ended.filter(j => j.state === "done").forEach(j => state.news[j.room_id] = {new: 0, more: false});
+        api("/api/preferences").then(showPreferences).catch(() => {});
+      }
+      const changed = jobs.some(j => (before[j.room_id] || {}).state !== j.state);
+      if (first || changed) render();
+      else jobs.filter(j => ACTIVE.includes(j.state)).forEach(j => {
+        const row = [...document.querySelectorAll(".chat")].find(r => r.dataset.room === j.room_id);
+        if (row && row.querySelector(".progress")) drawProgress(row, j);
       });
-      var target = await start.json();
-      if (!start.ok) throw new Error(target.detail || "Verbindung fehlgeschlagen");
-      location.href = target.url;
-      return;
+      if (!anyActive()) break;
+      await new Promise(r => setTimeout(r, 800));
     }
-    if (currentTab === "password") {
-      body = {
-        method: "password",
-        homeserver: document.getElementById("hs-url").value,
-        username: document.getElementById("username").value,
-        password: document.getElementById("password").value
-      };
-    } else {
-      body = {
-        method: "token",
-        homeserver: document.getElementById("hs-url").value,
-        token: document.getElementById("access-token").value
-      };
-    }
-
-    var resp = await fetch("/api/connect", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(body)
-    });
-
-    if (!resp.ok) {
-      var err = await resp.json();
-      throw new Error(err.detail || "Verbindung fehlgeschlagen");
-    }
-
-    var data = await resp.json();
-    showSession(data);
-  } catch (e) {
-    setStatus("connect-status", "error", e.message);
-  }
-
-  btn.disabled = false;
-  btn.textContent = "Verbinden";
+  } finally { polling = false; }
 }
 
-function showSession(data) {
-  if (data.homeserver) document.getElementById("hs-url").value = data.homeserver;
-  if (data.status === "none") return;
-  document.getElementById("btn-disconnect").classList.remove("hidden");
-  if (data.status === "expired") {
-    setStatus("connect-status", "error", "Die Anmeldung von " + data.user_id + " ist abgelaufen. Bitte neu verbinden, die importierten Schlüssel bleiben erhalten.");
-    return;
-  }
-  if (data.status !== "connected") {
-    setStatus("connect-status", "error", "Der Matrix-Server ist gerade nicht erreichbar.");
-    return;
-  }
-  connected = true;
-  setStatus("connect-status", "success", "Verbunden als " + data.user_id);
-  stepDone(1);
-  document.getElementById("card-keys").classList.remove("disabled");
-  if (data.keys > 0) {
-    setStatus("keys-status", "success", data.keys + " Schlüssel vorhanden. Für neuere Nachrichten hol sie mit deinem Wiederherstellungsschlüssel einfach noch einmal.");
-    stepDone(2);
-    enableRooms();
-  }
+function showPreferences(prefs) {
+  state.prefs = prefs;
+  const select = $("#media-days"), value = String(prefs.media_days);
+  if (![...select.options].some(o => o.value === value)) select.append(new Option(`Medien nach ${value} Tagen`, value));
+  select.value = value;
+  $("#disk").textContent = `${count(state.chats.length, "Chat belegt", "Chats belegen")} ${size(state.chats.reduce((s, c) => s + c.size, 0))}, ${size(prefs.disk_free)} sind frei.`;
 }
+const savePreferences = async changes => { showPreferences(await api("/api/preferences", changes)); render(); };
+const toggleFavorite = id => savePreferences({favorites: state.prefs.favorites.includes(id)
+  ? state.prefs.favorites.filter(f => f !== id) : [...state.prefs.favorites, id]}).catch(e => alert(e.message));
 
-async function doDisconnect() {
-  await fetch("/api/disconnect", {method: "POST"});
-  location.reload();
-}
+// --- other rooms ---
 
-async function doRestore() {
-  var btn = document.getElementById("btn-restore");
-  var input = document.getElementById("recovery-key");
-  if (!input.value.trim()) {
-    setStatus("keys-status", "error", "Bitte den Wiederherstellungsschlüssel eingeben");
-    input.focus();
-    return;
-  }
-  btn.disabled = true;
-  btn.textContent = "Hole Schlüssel …";
-  setStatus("keys-status", "info", "Das kann bei vielen Schlüsseln einen Moment dauern.");
-  try {
-    var resp = await fetch("/api/restore-backup", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({recovery_key: input.value})
-    });
-    var data = await resp.json();
-    if (!resp.ok) throw new Error(data.detail || "Schlüssel konnten nicht geholt werden");
-    input.value = "";
-    setStatus("keys-status", "success", data.message);
-    stepDone(2);
-    enableRooms();
-  } catch (e) {
-    setStatus("keys-status", "error", e.message);
-  }
-  btn.disabled = false;
-  btn.textContent = "Schlüssel holen";
-}
-
-async function doImportKeys() {
-  var btn = document.getElementById("btn-import");
-  var fileInput = document.getElementById("key-file");
-  var passphrase = document.getElementById("key-passphrase").value;
-
-  if (!fileInput.files.length) {
-    setStatus("keys-status", "error", "Bitte Schlüsseldatei auswählen");
-    return;
-  }
-  if (!passphrase) {
-    setStatus("keys-status", "error", "Bitte die Passphrase eingeben, die du beim Schlüsselexport in Element vergeben hast");
-    document.getElementById("key-passphrase").focus();
-    return;
-  }
-
-  btn.disabled = true;
-  btn.textContent = "Importiere …";
-
-  try {
-    var form = new FormData();
-    form.append("file", fileInput.files[0]);
-    form.append("passphrase", passphrase);
-
-    var resp = await fetch("/api/import-keys", {method: "POST", body: form});
-
-    if (!resp.ok) {
-      var err = await resp.json();
-      throw new Error(err.detail || "Import fehlgeschlagen");
-    }
-
-    var data = await resp.json();
-    keysImported = true;
-    setStatus("keys-status", "success", data.message);
-    stepDone(2);
-    enableRooms();
-  } catch (e) {
-    setStatus("keys-status", "error", e.message);
-  }
-
-  btn.disabled = false;
-  btn.textContent = "Datei importieren";
-}
-
-function skipKeys() {
-  keysImported = false;
-  setStatus("keys-status", "info", "Übersprungen. Verschlüsselte Nachrichten werden nicht entschlüsselt.");
-  stepDone(2);
-  enableRooms();
-}
-
-function enableRooms() {
-  document.getElementById("card-rooms").classList.remove("disabled");
-  loadRooms();
-}
-
-function filterRooms() {
-  var q = document.getElementById("room-search").value.toLowerCase();
-  var cards = document.querySelectorAll("#room-list .room-card");
-  cards.forEach(function(card) {
-    var name = card.dataset.name.toLowerCase();
-    card.style.display = name.includes(q) ? "" : "none";
+function drawRooms() {
+  const saved = new Set(chats().map(c => c.room_id)), query = $("#room-search").value.trim().toLowerCase();
+  if (!state.rooms.length) return;
+  const found = state.rooms.filter(r => !saved.has(r.room_id) && r.name.toLowerCase().includes(query))
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+  const rows = found.slice(0, ROOMS_SHOWN).map(room => {
+    const row = el("div", "room"), name = el("strong", "", room.name), save = el("button", "btn", "Sichern");
+    name.title = room.name;
+    save.setAttribute("aria-label", room.name + " sichern");
+    save.onclick = () => { save.disabled = true; startExport([room.room_id]).then(() => scrollTo({top: 0})); };
+    row.append(name, el("span", "meta", room.member_count ? count(room.member_count, "Mitglied", "Mitglieder") : ""), save);
+    return row;
   });
+  if (found.length > ROOMS_SHOWN) rows.push(el("div", "none", `${num(found.length - ROOMS_SHOWN)} weitere. Nutze die Suche, um sie zu finden.`));
+  if (!found.length) rows.push(el("div", "none", "Kein weiterer Raum passt dazu."));
+  $("#rooms").hidden = $("#room-search").hidden = false;
+  $("#rooms").replaceChildren(...rows);
 }
-
-function addRoomCard(room) {
-  allRooms.push(room);
-  var list = document.getElementById("room-list");
-  var card = document.createElement("div");
-  card.className = "room-card";
-  card.dataset.name = room.name;
-  card.onclick = function() { startExport(room.room_id, room.name); };
-  card.innerHTML =
-    '<div class="name">' + escHtml(room.name) + "</div>" +
-    '<div class="meta">' + room.member_count + " Mitgl.</div>" +
-    (room.encrypted ? '<div class="badge enc">&#128274; E2E</div>' : '<div class="badge">Offen</div>');
-
-  var q = document.getElementById("room-search").value.toLowerCase();
-  if (q && !room.name.toLowerCase().includes(q)) {
-    card.style.display = "none";
-  }
-
-  list.appendChild(card);
-}
-
-function loadRooms() {
-  if (roomsES) { roomsES.close(); roomsES = null; }
-
-  var list = document.getElementById("room-list");
-  var loading = document.getElementById("rooms-loading");
-  list.innerHTML = "";
-  allRooms = [];
-  roomsTotal = 0;
-  loading.classList.remove("hidden");
-  loading.textContent = "Lade Räume …";
-
-  roomsES = new EventSource("/api/rooms/stream");
-
-  roomsES.onmessage = function(e) {
-    var data = JSON.parse(e.data);
-
-    if (data.type === "total") {
-      roomsTotal = data.count;
-      loading.textContent = "Lade 0/" + roomsTotal + " Räume …";
-    } else if (data.type === "room") {
-      setTimeout(function() {
-        addRoomCard(data.data);
-        loading.textContent = "Lade " + allRooms.length + "/" + roomsTotal + " Räume …";
-      }, 0);
-    } else if (data.type === "done") {
-      roomsES.close();
-      roomsES = null;
-      setTimeout(function() {
-        loading.classList.add("hidden");
-        if (allRooms.length === 0) {
-          list.innerHTML = '<p style="color:var(--text2)">Keine Räume gefunden</p>';
-        }
-      }, 50);
-    } else if (data.type === "error") {
-      roomsES.close();
-      roomsES = null;
-      loading.classList.add("hidden");
-      setStatus("rooms-status", "error", data.message);
-    }
+$("#load-rooms").onclick = () => {
+  const button = $("#load-rooms"), hint = $("#rooms-hint"), rooms = [];
+  const source = new EventSource("/api/rooms/stream" + (state.rooms.length ? "?refresh=true" : ""));
+  let total = 0;
+  button.disabled = true;
+  const end = text => {
+    source.close(); button.disabled = false; button.textContent = state.rooms.length ? "Neu laden" : "Räume laden"; hint.textContent = text; drawRooms();
   };
+  source.onmessage = e => {
+    const data = JSON.parse(e.data);
+    if (data.type === "total") total = data.count;
+    if (data.type === "room") { rooms.push(data.data); if (rooms.length % 10 === 0) hint.textContent = `Lade ${num(rooms.length)} von ${num(total)} Räumen …`; }
+    if (data.type === "done") { state.rooms = rooms; end("Einmal gesichert, stehen sie danach oben in deiner Liste."); }
+    if (data.type === "error") end(data.message);
+  };
+  source.onerror = () => end("Die Verbindung ist abgebrochen. Bitte noch einmal laden.");
+};
 
-  roomsES.onerror = function() {
-    roomsES.close();
-    roomsES = null;
-    loading.classList.add("hidden");
+// --- settings ---
+
+function onSubmit(form, handler, msg) {
+  $(form).onsubmit = async e => {
+    e.preventDefault();
+    const button = e.submitter || $(form + " button");
+    button.disabled = true;
+    message(msg, "");
+    try { await handler(); } catch (err) { message(msg, err.message, true); }
+    button.disabled = false;
   };
 }
+function openConnect() { $("#settings").close(); message("#connect-msg", ""); $("#connect").showModal(); }
+async function afterLogin() {
+  ["#password", "#token"].forEach(f => $(f).value = "");
+  $("#connect").close();
+  state.rooms = []; $("#rooms").hidden = $("#room-search").hidden = true;
+  await loadSession();
+  if (!state.session.backup_remembered) $("#settings").showModal();
+}
+const server = () => $("#homeserver").value;
+onSubmit("#sso", async () => { location.href = (await api("/api/sso/start", {homeserver: server()})).url; }, "#connect-msg");
+onSubmit("#password-login", async () => { await api("/api/connect", {method: "password", homeserver: server(), username: $("#username").value, password: $("#password").value}); await afterLogin(); }, "#connect-msg");
+onSubmit("#token-login", async () => { await api("/api/connect", {method: "token", homeserver: server(), token: $("#token").value}); await afterLogin(); }, "#connect-msg");
+onSubmit("#restore", async () => {
+  const field = $("#recovery-key");
+  if (!field.value.trim()) throw new Error("Bitte den Wiederherstellungsschlüssel eingeben");
+  message("#keys-msg", "Hole Schlüssel, das kann einen Moment dauern …");
+  const result = await api("/api/restore-backup", {recovery_key: field.value, remember: $("#remember").checked});
+  field.value = "";
+  await loadSession();
+  message("#keys-msg", result.message);
+}, "#keys-msg");
+onSubmit("#import", async () => {
+  const file = $("#key-file").files[0], form = new FormData();
+  if (!file) throw new Error("Bitte die Schlüsseldatei auswählen");
+  form.append("file", file); form.append("passphrase", $("#key-passphrase").value);
+  const result = await api("/api/import-keys", form);
+  $("#key-passphrase").value = "";
+  await loadSession();
+  message("#keys-msg", result.message);
+}, "#keys-msg");
+$("#forget").onclick = async () => {
+  try { await api("/api/forget-backup", {}); await loadSession(); message("#keys-msg", "Der gespeicherte Zugang ist gelöscht."); }
+  catch (e) { message("#keys-msg", e.message, true); }
+};
+$("#disconnect").onclick = async () => {
+  message("#account-msg", "");
+  if (!confirm("Matrix-Konto trennen? Gesicherte Chats und Schlüssel bleiben erhalten, der gemerkte Backup-Zugang wird gelöscht.")) return;
+  try { await api("/api/disconnect", {}); state.news = {}; state.rooms = []; await loadSession(); }
+  catch (e) { message("#account-msg", e.message, true); }
+};
+$("#logout").onclick = async () => { await api("/api/logout", {}).catch(() => {}); location.href = "/login"; };
+$("#media-days").onchange = e => savePreferences({media_days: Number(e.target.value)}).catch(err => alert(err.message));
+$("#open-settings").onclick = () => $("#settings").showModal();
+$("#open-connect").onclick = openConnect;
 
-async function startExport(roomId, roomName) {
-  if (!confirm('Chat "' + roomName + '" wirklich exportieren?')) return;
+// --- delete ---
 
-  document.getElementById("card-export").classList.remove("hidden");
-  document.getElementById("card-export").scrollIntoView({behavior: "smooth"});
-
-  var logBox = document.getElementById("log-box");
-  logBox.innerHTML = "";
-  document.getElementById("progress-fill").style.width = "0%";
-  document.getElementById("export-actions").classList.add("hidden");
-  document.getElementById("btn-download-zip").classList.add("hidden");
-
-  addLog("info", "Starte Export für: " + roomName);
-
+let removing = null;
+function askRemove(chat) {
+  removing = chat;
+  $("#remove-title").textContent = `„${chat.room_name}“ löschen?`;
+  $("#remove-text").textContent = `${count(chat.messages, "Nachricht", "Nachrichten")} und ${count(chat.total_media, "Medium", "Medien")} werden hier gelöscht. ` +
+    "Was dein Matrix-Server inzwischen entfernt hat, ist danach endgültig weg, denn dieser Export kann die einzige Kopie sein.";
+  $("#remove-sure").checked = false; $("#remove-go").disabled = true; message("#remove-msg", "");
+  $("#remove").showModal();
+}
+$("#remove-sure").onchange = e => $("#remove-go").disabled = !e.target.checked;
+$("#remove-go").onclick = async () => {
   try {
-    var resp = await fetch("/api/export", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({room_id: roomId})
-    });
+    await api("/api/exports/" + encodeURIComponent(removing.dir_name), undefined, "DELETE");
+    $("#remove").close();
+    await loadChats(); render();
+  } catch (e) { message("#remove-msg", e.message, true); }
+};
 
-    if (!resp.ok) {
-      var err = await resp.json();
-      addLog("error", err.detail || "Fehler");
-      return;
-    }
+// --- general ---
 
-    var es = new EventSource("/api/export/progress/" + encodeURIComponent(roomId));
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+document.addEventListener("click", closeMenus);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
+$("#search").oninput = render;
+$("#room-search").oninput = drawRooms;
+$("#filter").onclick = e => { if (e.target.dataset.value) { state.filter = e.target.dataset.value; press("#filter", state.filter); render(); } };
 
-    es.onmessage = function(e) {
-      var data = JSON.parse(e.data);
-
-      if (data.type === "stream_end") {
-        es.close();
-        return;
-      }
-
-      addLog(data.type, data.message);
-
-      if (data.progress) {
-        document.getElementById("progress-fill").style.width = data.progress + "%";
-      }
-
-      if (data.html_path) {
-        es.close();
-        if (data.type === "done") stepDone(4);
-        document.getElementById("export-actions").classList.remove("hidden");
-        if (data.html_path) {
-          document.getElementById("btn-open-export").href = data.html_path;
-        }
-        if (data.zip_path) {
-          var zipBtn = document.getElementById("btn-download-zip");
-          zipBtn.href = data.zip_path;
-          zipBtn.classList.remove("hidden");
-        }
-        loadExports();
-      }
-    };
-
-    es.onerror = function() {
-      es.close();
-      addLog("error", "Verbindung zum Server verloren");
-    };
-  } catch (e) {
-    addLog("error", e.message);
-  }
+const dark = matchMedia("(prefers-color-scheme: dark)");
+let theme = "auto";
+try { theme = localStorage.getItem("theme") || "auto"; } catch (e) {}
+function paint() {
+  document.documentElement.dataset.theme = theme === "auto" ? (dark.matches ? "dark" : "light") : theme;
+  press("#theme", theme);
 }
+dark.onchange = paint;
+$("#theme").onclick = e => {
+  if (!e.target.dataset.value) return;
+  theme = e.target.dataset.value;
+  try { localStorage.setItem("theme", theme); } catch (err) {}
+  paint();
+};
+paint();
 
-function addLog(type, message) {
-  var box = document.getElementById("log-box");
-  var line = document.createElement("div");
-  line.className = "log-line " + type;
-  var prefix = {info: "[i]", progress: "[>]", warning: "[!]", error: "[x]", done: "[OK]"};
-  line.textContent = (prefix[type] || "[?]") + " " + message;
-  box.appendChild(line);
-  box.scrollTop = box.scrollHeight;
-}
-
-async function loadExports() {
-  var list = document.getElementById("exports-list");
+(async () => {
   try {
-    var resp = await fetch("/api/exports");
-    var exports = await resp.json();
-
-    if (exports.length === 0) {
-      list.innerHTML = '<span style="color:var(--text2);font-size:14px">Noch keine Exports vorhanden</span>';
-      return;
-    }
-
-    list.innerHTML = "";
-    exports.forEach(function(ex) {
-      var item = document.createElement("div");
-      item.className = "export-item";
-      item.innerHTML =
-        '<div class="info">' +
-          '<div class="name">' + escHtml(ex.room_name) + "</div>" +
-          '<div class="meta">' + ex.total_events + " Ereignisse, " + ex.total_media + " Medien &middot; " + formatDate(ex.last_export) + (ex.complete === false ? " &middot; unvollständig" : "") + "</div>" +
-        "</div>" +
-        '<div class="actions">' +
-          '<a class="btn secondary" href="' + ex.html_path + '" target="_blank" style="font-size:13px;padding:6px 14px">Öffnen</a>' +
-          (ex.zip_path ? '<a class="btn secondary" href="' + ex.zip_path + '" download style="font-size:13px;padding:6px 14px">&#128230; ZIP</a>' : "") +
-          '<button class="btn danger" style="font-size:13px;padding:6px 14px">&#128465; Löschen</button>' +
-        "</div>";
-      item.querySelector("button").onclick = function() { deleteExport(ex.dir_name, ex.room_name); };
-      list.appendChild(item);
-    });
-  } catch (e) {
-    list.innerHTML = '<span style="color:var(--text2)">Fehler beim Laden</span>';
-  }
-}
-
-async function deleteExport(dirName, roomName) {
-  if (!confirm('Export "' + roomName + '" wirklich löschen?')) return;
-  try {
-    var resp = await fetch("/api/exports/" + encodeURIComponent(dirName), {method: "DELETE"});
-    if (!resp.ok) throw new Error((await resp.json()).detail || "Löschen fehlgeschlagen");
-    loadExports();
-  } catch (e) {
-    alert("Fehler: " + e.message);
-  }
-}
-
-function escHtml(s) {
-  var d = document.createElement("div");
-  d.textContent = s;
-  return d.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-function formatDate(s) {
-  var d = new Date(s);
-  return s && !isNaN(d) ? d.toLocaleString("de-DE", {dateStyle: "medium", timeStyle: "short"}) : "Datum unbekannt";
-}
-
-function onEnter(ids, fn) {
-  ids.forEach(function(id) {
-    document.getElementById(id).addEventListener("keydown", function(e) {
-      if (e.key === "Enter") { e.preventDefault(); fn(); }
-    });
-  });
-}
-onEnter(["hs-url", "username", "password", "access-token"], doConnect);
-onEnter(["key-passphrase"], doImportKeys);
-onEnter(["recovery-key"], doRestore);
-
-// Init
-(async function() {
-  loadExports();
-  try {
-    var resp = await fetch("/api/session");
-    if (resp.status === 401) { location.href = "/login"; return; }
-    showSession(await resp.json());
-  } catch(e) {}
-  if (location.hash.indexOf("#fehler=") === 0) {
-    setStatus("connect-status", "error", decodeURIComponent(location.hash.slice(8)));
+    await loadChats();
+    showPreferences(await api("/api/preferences"));
+    render();
+    await loadSession();
+    poll();
+  } catch (e) { $("#headline").textContent = e.message; }
+  if (location.hash.startsWith("#fehler=")) {
+    openConnect();
+    message("#connect-msg", decodeURIComponent(location.hash.slice(8)), true);
     history.replaceState(null, "", "/");
   }
 })();
